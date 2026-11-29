@@ -42,14 +42,20 @@
   // bottom while the media rect is not measured yet. The per-line boxes come
   // from box-decoration-break: clone on the inline span — deliberately distinct
   // from the AI captions' rounded card above.
+  // When the footage bottom sits at the container bottom (fullscreen, or the
+  // box is exactly the asset aspect) the control-bar stack — time range plus
+  // buttons, 72 px tall — overlays the picture itself; the line must clear it
+  // there instead of riding on the timeline.
+  const CONTROL_STACK_CLEARANCE = 76;
   const placement = $derived.by(() => {
     if (contentRect.width === 0 || contentRect.height === 0) {
       return null;
     }
+    const footageGap = Math.max(containerHeight - contentRect.offsetY - contentRect.height, 0);
     return {
       left: contentRect.offsetX,
       width: contentRect.width,
-      bottom: Math.max(containerHeight - contentRect.offsetY - contentRect.height, 0) + 12,
+      bottom: Math.max(footageGap + 12, CONTROL_STACK_CLEARANCE),
     };
   });
 

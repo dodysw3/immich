@@ -42,14 +42,19 @@
   // multi-line transcript so they never overlap. Without a transcript on the
   // asset the tags take the transcript's own bottom slot.
   const lift = $derived(hasTranscript ? Math.max(transcriptHeight, ONE_LINE_SLOT) + STACK_GAP : 0);
+  // Mirror of VideoTranscriptOverlay's floor: when the footage bottom sits at
+  // the container bottom the control-bar stack overlays the picture, and the
+  // tags must clear it rather than ride on the timeline.
+  const CONTROL_STACK_CLEARANCE = 76;
   const placement = $derived.by(() => {
     if (contentRect.width === 0 || contentRect.height === 0) {
       return null;
     }
+    const footageGap = Math.max(containerHeight - contentRect.offsetY - contentRect.height, 0);
     return {
       left: contentRect.offsetX + EDGE_INSET,
       maxWidth: Math.max(contentRect.width - 2 * EDGE_INSET, 0),
-      bottom: Math.max(containerHeight - contentRect.offsetY - contentRect.height, 0) + BOTTOM_GAP + lift,
+      bottom: Math.max(footageGap + BOTTOM_GAP, CONTROL_STACK_CLEARANCE) + lift,
     };
   });
 

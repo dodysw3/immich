@@ -346,8 +346,8 @@
 
   // Face recognition / OCR overlays over the video content. The boxes are relative
   // to the preview frame, so they map onto the displayed video rect; read it from
-  // the media element's layout rect (media-chrome sizes it to the asset aspect)
-  // since videoWidth can be 0 in some embedding environments.
+  // the media element's layout rect since videoWidth can be 0 in some embedding
+  // environments.
   const overlayVideoElement = $derived(
     videoPlayer ? (isHlsElement(videoPlayer) ? videoPlayer.nativeEl : videoPlayer) : undefined,
   );
@@ -360,12 +360,41 @@
 
     const hostRect = host.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
-    return {
+    const rect = {
       width: elRect.width,
       height: elRect.height,
       offsetX: elRect.left - hostRect.left,
       offsetY: elRect.top - hostRect.top,
     };
+
+    // media-chrome sizes the element to its box (h-full), and the footage
+    // letterboxes inside it via object-contain whenever the box aspect differs
+    // from the asset's — overlays must track the visible picture, not the box,
+    // or bottom-hugging subtitles land on the control bar. Shrink to the
+    // object-contain rect once the intrinsic aspect is known; keep the raw box
+    // as the fallback while metadata is pending. The hasLoadedMetadata read is
+    // what makes this re-run: the videoWidth/videoHeight reads below are plain
+    // property accesses the derived cannot track.
+    if (!hasLoadedMetadata) {
+      return rect;
+    }
+    const videoWidth = el.videoWidth;
+    const videoHeight = el.videoHeight;
+    if (videoWidth === 0 || videoHeight === 0 || elRect.width === 0 || elRect.height === 0) {
+      return rect;
+    }
+
+    const boxAspect = elRect.width / elRect.height;
+    const videoAspect = videoWidth / videoHeight;
+    if (boxAspect > videoAspect) {
+      const width = elRect.height * videoAspect;
+      return { ...rect, width, offsetX: rect.offsetX + (elRect.width - width) / 2 };
+    }
+    if (boxAspect < videoAspect) {
+      const height = elRect.width / videoAspect;
+      return { ...rect, height, offsetY: rect.offsetY + (elRect.height - height) / 2 };
+    }
+    return rect;
   });
   const showBoundingBoxOverlay = $derived(
     asset.type === AssetTypeEnum.Video &&
