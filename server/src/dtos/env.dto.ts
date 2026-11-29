@@ -163,6 +163,17 @@ export const EnvSchema = z
       (value) => (value === '' ? undefined : value),
       stringBool.optional(),
     ),
+    IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_PRIMARY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      stringBool.optional(),
+    ),
+    // Primary-isolation pre-decode gate: skip isolation when the latest
+    // completed YAMNet run shows no sustained speech or music dominance.
+    // Only applies when VOICE_ISOLATION_PRIMARY is on.
+    IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_PRIMARY_GATE: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      stringBool.optional(),
+    ),
     // YAMNet Speech score required before isolating a clip whose first pass
     // found no speech at all.
     IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_MIN_SPEECH: z.preprocess(

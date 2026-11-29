@@ -400,6 +400,28 @@ describe(AiVideoTranscriptionRepository.name, () => {
     expect(run.revision).toBeDefined();
   });
 
+  it('records the sidecar-reported model label without touching the identity model', async () => {
+    const { repository, getCurrent } = makeRepository();
+    const label = 'inworld/voice-isolator,Dafisns/whisper-turbo-multilingual-cf-ct2';
+    await repository.claim('asset-1', claimIdentity, lease, at('2026-11-11T00:00:00.000Z'));
+
+    await repository.completeChunk(
+      'asset-1',
+      runKey,
+      0,
+      [{ startMs: 0, endMs: 900, text: 'satu' }],
+      { startMs: 0, endMs: 5000 },
+      { model: label },
+    );
+    expect(getCurrent()!.runs[runKey].model).toBe(label);
+
+    await repository.complete('asset-1', runKey, { noSpeech: true, model: label });
+    const run = getCurrent()!.runs[runKey];
+    expect(run.model).toBe(label);
+    // producer.model stays the configured identity the run key was derived from.
+    expect(run.producer!.model).toBe(claimIdentity.model);
+  });
+
   it('parses stored legacy documents through the schema on read', async () => {
     const { repository } = makeRepository(legacyDocument);
     const document = await repository.get('asset-1');

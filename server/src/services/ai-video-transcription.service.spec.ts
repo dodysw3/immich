@@ -42,6 +42,7 @@ const runKey = createVideoTranscriptionRunKey({
 });
 
 type SidecarResponse = {
+  model?: string;
   language?: string;
   languageProbability?: number;
   noSpeech?: boolean;
@@ -121,13 +122,14 @@ const makeService = (
     assetJobRepository: { streamForTranscriptionReconcile: vi.fn() },
     telemetryRepository: { jobs: { recordCounter: vi.fn(), recordHistogram: vi.fn() } },
     client: {
-      isolateVoice: vi.fn(() => Promise.resolve(Buffer.from('RIFF....WAVEfmt '))),
+      isolateVoice: vi.fn(() => Promise.resolve({ audio: Buffer.from('RIFF....WAVEfmt '), model: 'test/isolator' })),
       transcribe: vi.fn(
         (_audio: Buffer) =>
           Promise.resolve(
             options.sidecar
               ? options.sidecar(sidecarCall++)
               : {
+                  model: 'test/whisper',
                   language: 'en',
                   languageProbability: 0.9,
                   noSpeech: false,
@@ -507,7 +509,7 @@ describe(AiVideoTranscriptionService.name, () => {
           { index: 1, startMs: 300_000, endMs: 600_000, status: 'pending' },
         ],
       },
-      sidecar: () => ({ segments: [{ startSec: 5, endSec: 6, text: 'lanjutan' }] }),
+      sidecar: () => ({ model: 'test/whisper', segments: [{ startSec: 5, endSec: 6, text: 'lanjutan' }] }),
     });
 
     await service.transcribeIfMissing(assetId, 'auto-interpret');
@@ -526,6 +528,7 @@ describe(AiVideoTranscriptionService.name, () => {
       1,
       [{ startMs: 303_000, endMs: 304_000, text: 'lanjutan' }],
       { startMs: 298_000, endMs: 600_000 },
+      { model: 'test/whisper' },
     );
     expect(dependencies.transcriptionRepository.renewLease).toHaveBeenCalledWith(
       assetId,
@@ -1185,6 +1188,47 @@ describe(AiVideoTranscriptionService.name, () => {
           }),
         );
       }
+    });
+
+    it('isolates first and decodes only the isolated audio in primary mode', async () => {
+      const { service, dependencies } = makeService({
+        sidecar: () => ({ model: 'test/whisper', noSpeech: true, segments: [] }),
+      });
+      dependencies.configRepository.getEnv.mockReturnValue({
+        aiVideoTranscription: { ...config, voiceIsolationUrl: 'http://127.0.0.1:51909', voiceIsolationPrimary: true },
+      });
+      const isolatedAudio = Buffer.from('isolated audio');
+      dependencies.client.isolateVoice.mockResolvedValue({ audio: isolatedAudio, model: 'inworld/voice-isolator' });
+      const primaryRunKey = createVideoTranscriptionRunKey({
+        model: config.model,
+        producerVersion: `${AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION}-isolated-primary`,
+        language: config.language,
+        coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
+        voiceIsolation: AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION,
+      });
+
+      await service.handleTranscribeVideo({ id: assetId, trigger: 'upload' });
+
+      expect(dependencies.mediaRepository.extractVideoAudioChunk).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        expect.objectContaining({ sampleRate: 48_000 }),
+      );
+      expect(dependencies.client.isolateVoice).toHaveBeenCalledTimes(1);
+      expect(dependencies.client.transcribe).toHaveBeenCalledExactlyOnceWith(isolatedAudio, { language: undefined });
+      expect(dependencies.transcriptionRepository.complete).toHaveBeenCalledExactlyOnceWith(
+        assetId,
+        primaryRunKey,
+        expect.objectContaining({
+          noSpeech: true,
+          voiceIsolation: { accepted: true },
+          // Isolator first, then the ASR model that decoded its output.
+          model: 'inworld/voice-isolator,test/whisper',
+        }),
+      );
+      expect(dependencies.eventsRepository.get).not.toHaveBeenCalled();
+      const backfill = await service.queueVoiceIsolationBackfill();
+      expect(backfill.queued).toBe(false);
     });
 
     it('stays off when the first pass is confident', async () => {

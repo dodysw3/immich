@@ -235,6 +235,9 @@ export interface EnvData {
     dualGpu?: boolean;
     /** Kill switch: queue new passes and serve accepted isolated runs. */
     voiceIsolationEnabled: boolean;
+    voiceIsolationPrimary?: boolean;
+    /** Pre-decode evidence gate in primary mode: skip provably useless isolation. */
+    voiceIsolationPrimaryGate: boolean;
     /** Min YAMNet Speech score to justify isolating a no-speech clip. */
     voiceIsolationMinSpeechScore: number;
     /** Gate v2: sustained speech required for an empty first pass. */
@@ -663,6 +666,8 @@ const getEnv = (): EnvData => {
       concurrency: dto.IMMICH_AI_VIDEO_TRANSCRIPTION_CONCURRENCY || 1,
       voiceIsolationUrl: dto.IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_URL,
       dualGpu: dto.IMMICH_AI_VIDEO_TRANSCRIPTION_DUAL_GPU ?? false,
+      voiceIsolationPrimary: dto.IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_PRIMARY,
+      voiceIsolationPrimaryGate: dto.IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_PRIMARY_GATE ?? false,
       voiceIsolationEnabled:
         dto.IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_ENABLED ??
         dto.IMMICH_AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION_URL !== undefined,

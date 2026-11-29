@@ -35,7 +35,7 @@ import {
   type TranscriptionRequestClass,
 } from 'src/services/ai-video-transcription.client.js';
 import type { JobOf } from 'src/types.js';
-import { buildVoiceIsolationEvidence } from 'src/utils/ai-audio-events.js';
+import { buildVoiceIsolationEvidence, type VoiceIsolationEvidence } from 'src/utils/ai-audio-events.js';
 import {
   AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
   AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
@@ -48,6 +48,7 @@ import {
   buildTranscriptionChunkPlan,
   createLegacyVideoTranscriptionRunKey,
   createVideoTranscriptionRunKey,
+  evaluatePrimaryIsolationGate,
   evaluateVoiceIsolationGate,
   isRunActive,
   type VoiceIsolationGateReason,
@@ -192,20 +193,16 @@ export class AiVideoTranscriptionService {
       return undefined;
     }
 
-    const producerIdentity: AiVideoTranscriptionProducerIdentity = {
-      model: config.model,
-      producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
-      language: config.language,
-      coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
-    };
-    const runKey = createVideoTranscriptionRunKey(producerIdentity);
+    const primaryIsolation = this.usesPrimaryIsolation(config);
+    const runKey = createVideoTranscriptionRunKey(this.producerIdentity(config, primaryIsolation));
     const document = await this.transcriptionRepository.get(assetId);
     const existing = document?.runs[runKey];
     // Legacy reuse: runs keyed by model+promptVersion predate the chunked
     // producer. Coverage assessment decides whether a completed legacy run is
     // trustworthy full coverage (reused) or truncated/unverified (scheduled).
-    const legacyExisting =
-      document?.runs[createLegacyVideoTranscriptionRunKey(config.model, AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION)];
+    const legacyExisting = primaryIsolation
+      ? undefined
+      : document?.runs[createLegacyVideoTranscriptionRunKey(config.model, AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION)];
     const fromQueue = options?.fromQueue === true;
     const resumeQueued = existing?.status === 'queued' && (options?.force || (fromQueue && existing.startedAt));
     if (existing && isRunActive(existing) && !resumeQueued) {
@@ -213,7 +210,7 @@ export class AiVideoTranscriptionService {
       // reuse, queued scheduling, or leased-running exclusion. A running run
       // with an expired/missing lease is abandoned and falls through so the
       // atomic claim below reclaims it.
-      if (existing.status === 'completed') {
+      if (existing.status === 'completed' && !primaryIsolation) {
         // A completed raw run is also the backfill entry point: reconciliation
         // reconfirms it here, and this is where the gated isolation pass gets
         // its chance if it has not run yet.
@@ -238,7 +235,24 @@ export class AiVideoTranscriptionService {
       this.logger.debug(`Legacy transcription for asset ${assetId} needs coverage: ${assessment.reason}`);
     }
 
-    await this.transcribeRun(assetId, asset.originalPath, runKey, trigger, { fromQueue });
+    // Primary isolation can refuse work it provably cannot help: the same
+    // evidence gate the second pass applies, decided before any decode so a
+    // skipped asset never pays for the 48 kHz isolation lane at all.
+    const primaryGate = primaryIsolation && config.voiceIsolationPrimaryGate
+      ? await this.primaryIsolationGate(assetId, config)
+      : null;
+    if (primaryGate) {
+      this.recordVoiceIsolationGate(primaryGate.reason);
+    }
+    await this.transcribeRun(assetId, asset.originalPath, runKey, trigger, {
+      fromQueue,
+      voiceIsolation: primaryIsolation && (primaryGate?.isolate ?? true),
+      primaryIsolation,
+      ...(primaryGate && !primaryGate.isolate && { gateSkip: primaryGate.reason }),
+    });
+    if (primaryIsolation) {
+      return await this.latestCompletedRun(assetId);
+    }
     // Best-effort second pass: the raw transcript is already stored and is
     // never rolled back by an isolation failure.
     await this.maybeRunVoiceIsolation(assetId, asset.originalPath, runKey, trigger, { fromQueue });
@@ -282,7 +296,12 @@ export class AiVideoTranscriptionService {
   @Cron('17 * * * *')
   async scheduleVoiceIsolationBackfill(): Promise<void> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
-    if (!config.enabled || !config.voiceIsolationUrl || !config.voiceIsolationEnabled) {
+    if (
+      this.usesPrimaryIsolation(config) ||
+      !config.enabled ||
+      !config.voiceIsolationUrl ||
+      !config.voiceIsolationEnabled
+    ) {
       return;
     }
     await this.jobRepository.queue({ name: JobName.VoiceIsolationBackfill });
@@ -291,7 +310,12 @@ export class AiVideoTranscriptionService {
   @OnJob({ name: JobName.VoiceIsolationBackfill, queue: QueueName.VideoTranscription })
   async handleVoiceIsolationBackfill(): Promise<JobStatus> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
-    if (!config.enabled || !config.voiceIsolationUrl || !config.voiceIsolationEnabled) {
+    if (
+      this.usesPrimaryIsolation(config) ||
+      !config.enabled ||
+      !config.voiceIsolationUrl ||
+      !config.voiceIsolationEnabled
+    ) {
       return JobStatus.Skipped;
     }
     const scheduled = await this.runVoiceIsolationBackfill(this.voiceIsolationBackfillBudget());
@@ -378,7 +402,12 @@ export class AiVideoTranscriptionService {
   async queueVoiceIsolationBackfill(): Promise<{ queued: boolean; budget: number }> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
     const budget = this.voiceIsolationBackfillBudget();
-    if (!config.enabled || !config.voiceIsolationUrl || !config.voiceIsolationEnabled) {
+    if (
+      this.usesPrimaryIsolation(config) ||
+      !config.enabled ||
+      !config.voiceIsolationUrl ||
+      !config.voiceIsolationEnabled
+    ) {
       return { queued: false, budget };
     }
     await this.jobRepository.queue({ name: JobName.VoiceIsolationBackfill });
@@ -393,17 +422,12 @@ export class AiVideoTranscriptionService {
   }
 
   private async reconcile(budget = RECONCILE_ENQUEUE_BUDGET): Promise<number> {
-    const producerIdentity: AiVideoTranscriptionProducerIdentity = {
-      model: this.configRepository.getEnv().aiVideoTranscription.model,
-      producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
-      language: this.configRepository.getEnv().aiVideoTranscription.language,
-      coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
-    };
-    const runKey = createVideoTranscriptionRunKey(producerIdentity);
-    const legacyRunKey = createLegacyVideoTranscriptionRunKey(
-      producerIdentity.model,
-      AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION,
-    );
+    const config = this.configRepository.getEnv().aiVideoTranscription;
+    const primaryIsolation = this.usesPrimaryIsolation(config);
+    const runKey = createVideoTranscriptionRunKey(this.producerIdentity(config, primaryIsolation));
+    const legacyRunKey = primaryIsolation
+      ? null
+      : createLegacyVideoTranscriptionRunKey(config.model, AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION);
     const staleQueuedBefore = new Date(Date.now() - RECONCILE_STALE_QUEUED_MS).toISOString();
     const retryableBefore = new Date(Date.now() - TRANSCRIPTION_FAILURE_RETRY_COOLDOWN_MS).toISOString();
 
@@ -441,7 +465,7 @@ export class AiVideoTranscriptionService {
   private needsTranscriptionWork(
     transcriptValue: unknown,
     runKey: string,
-    legacyRunKey: string,
+    legacyRunKey: string | null,
     staleQueuedBefore: string,
     retryableBefore: string,
   ): { work: boolean; force?: boolean } {
@@ -485,7 +509,7 @@ export class AiVideoTranscriptionService {
       return { work: !isRunActive(current) };
     }
 
-    const legacy = document.runs[legacyRunKey];
+    const legacy = legacyRunKey === null ? undefined : document.runs[legacyRunKey];
     if (legacy && isRunActive(legacy)) {
       return { work: assessLegacyTranscriptionRun(legacy).verdict === 'schedule' };
     }
@@ -530,9 +554,12 @@ export class AiVideoTranscriptionService {
     trigger: AiVideoTranscriptionTrigger,
     options: {
       voiceIsolation?: boolean;
+      primaryIsolation?: boolean;
       baseline?: AiVideoTranscriptionRun;
       fromQueue?: boolean;
       isolationOnly?: boolean;
+      /** Primary mode only: isolation was refused by the pre-decode gate. */
+      gateSkip?: VoiceIsolationGateReason;
     } = {},
   ): Promise<void> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
@@ -581,10 +608,7 @@ export class AiVideoTranscriptionService {
           trigger,
           producer: {
             service: AI_VIDEO_TRANSCRIPTION_SERVICE,
-            model: config.model,
-            producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
-            language: config.language,
-            coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
+            ...this.producerIdentity(config, options.primaryIsolation),
             ...(voiceIsolation && { voiceIsolation }),
           },
           targetDurationMs: durationMs,
@@ -613,6 +637,9 @@ export class AiVideoTranscriptionService {
         // sidecar again.
         await this.transcriptionRepository.complete(assetId, runKey, {
           noAudio: true,
+          ...(options.primaryIsolation && {
+            voiceIsolation: options.gateSkip ? { accepted: true, gateSkip: options.gateSkip } : { accepted: true },
+          }),
           metrics: this.metrics(startedAt),
         });
         await this.enqueueIndexSync(assetId);
@@ -633,6 +660,13 @@ export class AiVideoTranscriptionService {
       let logProbSum = 0;
       let logProbCount = 0;
       let speechRatio: number | undefined;
+      // Model ids the sidecars report for the work they actually served. The
+      // stored label must describe the weights used, not the configured guess,
+      // and names the isolator first when the audio passed through isolation.
+      let asrModel: string | undefined;
+      let isolatorModel: string | undefined;
+      const modelLabel = () =>
+        [isolatorModel, asrModel].filter((model): model is string => !!model).join(',') || undefined;
       const addEvidence = (evidence?: AiVideoTranscriptionChunkEvidence) => {
         if (!evidence) {
           return;
@@ -670,13 +704,18 @@ export class AiVideoTranscriptionService {
           });
           const extracted = await readFile(chunkPath);
           await yieldToLive();
-          const audio = voiceIsolation
-            ? await this.client.isolateVoice(extracted, { outputSampleRate: 16_000, ...stageOptions })
-            : extracted;
+          let audio: Buffer = extracted;
           if (voiceIsolation) {
+            const isolated = await this.client.isolateVoice(extracted, {
+              outputSampleRate: 16_000,
+              ...stageOptions,
+            });
+            audio = isolated.audio;
+            isolatorModel ??= isolated.model;
             await yieldToLive();
           }
           response = await this.client.transcribe(audio, { language: config.language || undefined, ...stageOptions });
+          asrModel ??= response.model;
         } catch (error) {
           if (error instanceof TranscriptionDeferred) {
             throw error;
@@ -717,13 +756,17 @@ export class AiVideoTranscriptionService {
           meanAvgLogProb: response.diagnostics?.meanAvgLogProb,
           speechRatio: response.diagnostics?.speechRatio,
         };
+        const label = modelLabel();
         await this.transcriptionRepository.completeChunk(
           assetId,
           runKey,
           chunk.index,
           segments,
           { startMs: windowStartMs, endMs: windowEndMs },
-          ...(voiceIsolation || config.dualGpu ? ([{ evidence }] as const) : []),
+          {
+            ...((voiceIsolation || config.dualGpu) && { evidence }),
+            ...(label && { model: label }),
+          },
         );
         await this.transcriptionRepository.renewLease(assetId, runKey, lease.ownerId, lease.leaseMs);
         producedSegments += segments.length;
@@ -731,17 +774,20 @@ export class AiVideoTranscriptionService {
       }
 
       const meanAvgLogProb = logProbCount > 0 ? Math.round((logProbSum / logProbCount) * 1000) / 1000 : undefined;
-      const isolatedAccepted = voiceIsolation
-        ? acceptsIsolatedTranscript({
+      // A successful primary decode needs no comparison with a raw baseline.
+      const isolatedAccepted =
+        !!options.primaryIsolation ||
+        (!!voiceIsolation &&
+          acceptsIsolatedTranscript({
             segments: producedSegments,
             meanAvgLogProb,
             languageProbability,
             language,
             baselineLanguage: options.baseline?.language,
             baselineLanguageProbability: options.baseline?.languageProbability,
-          })
-        : undefined;
+          }));
 
+      const finalLabel = modelLabel();
       await this.transcriptionRepository.complete(assetId, runKey, {
         language,
         languageProbability,
@@ -751,10 +797,14 @@ export class AiVideoTranscriptionService {
         noSpeech: producedSegments === 0 || undefined,
         metrics: this.metrics(startedAt),
         quality: { meanAvgLogProb, speechRatio },
-        ...(voiceIsolation && { voiceIsolation: { accepted: isolatedAccepted === true } }),
+        ...(voiceIsolation && { voiceIsolation: { accepted: isolatedAccepted } }),
+        // A gate-skipped primary run records why isolation never ran; the raw
+        // decode it carries is the served transcript (accepted semantics).
+        ...(options.gateSkip && { voiceIsolation: { accepted: true, gateSkip: options.gateSkip } }),
+        ...(finalLabel && { model: finalLabel }),
       });
       if (voiceIsolation) {
-        const outcome = isolatedAccepted === true ? 'accepted' : 'rejected';
+        const outcome = isolatedAccepted ? 'accepted' : 'rejected';
         const durationMs = Date.now() - startedAt.getTime();
         this.telemetryRepository.jobs.recordCounter(VOICE_ISOLATION_RUN_METRIC, 1, { outcome });
         this.telemetryRepository.jobs.recordHistogram(VOICE_ISOLATION_DURATION_METRIC, durationMs, { outcome });
@@ -792,7 +842,7 @@ export class AiVideoTranscriptionService {
   /** Backlog delivery: resolve the completed raw run, then run only the second pass. */
   private async runVoiceIsolationOnly(assetId: string, trigger: AiVideoTranscriptionTrigger): Promise<void> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
-    if (!config.voiceIsolationUrl || !config.voiceIsolationEnabled) {
+    if (!config.voiceIsolationUrl || !config.voiceIsolationEnabled || this.usesPrimaryIsolation(config)) {
       return;
     }
     const [asset] = await this.assetRepository.getByIds([assetId]);
@@ -939,37 +989,85 @@ export class AiVideoTranscriptionService {
     return buildVoiceIsolationEvidence(run?.events ?? []);
   }
 
+  /**
+  Pre-decode gate for primary isolation. Same thresholds as the second-pass
+  gate, but evidence-only: there is no raw transcript to be confident about
+  yet, and only a completed audio-events run may refuse work — absence of
+  evidence isolates (safe default).
+  */
+  private async primaryIsolationGate(
+    assetId: string,
+    config: {
+      voiceIsolationMinSpeechScore: number;
+      voiceIsolationMinSpeechMs: number;
+      voiceIsolationMusicDominanceRatio: number;
+      voiceIsolationMusicExclusion: boolean;
+    },
+  ): Promise<{ isolate: boolean; reason: VoiceIsolationGateReason; evidence?: VoiceIsolationEvidence }> {
+    const document = await this.eventsRepository.get(assetId).catch(() => null);
+    const run = document ? this.eventsRepository.findLatestCompletedRun(document) : null;
+    if (!run) {
+      return { isolate: true, reason: 'scheduled' };
+    }
+    const evidence = buildVoiceIsolationEvidence(run.events ?? []);
+    const decision = evaluatePrimaryIsolationGate(evidence, {
+      minSpeechScore: config.voiceIsolationMinSpeechScore,
+      minSpeechMs: config.voiceIsolationMinSpeechMs,
+      musicDominanceRatio: config.voiceIsolationMusicDominanceRatio,
+      musicExclusion: config.voiceIsolationMusicExclusion,
+    });
+    if (!decision.isolate) {
+      // Debug: a 40k-asset backfill would flood the log at info level.
+      this.logger.debug(
+        `Voice isolation skipped for asset ${assetId} (${decision.reason}): ` +
+          `speechMs=${evidence.speechMs}, speechPeak=${evidence.speechPeak}, musicMs=${evidence.musicMs}`,
+      );
+    }
+    return { ...decision, evidence };
+  }
+
   /** Gate decisions carry a fixed reason label so dashboards can split them. */
   private recordVoiceIsolationGate(reason: VoiceIsolationGateReason): void {
     this.telemetryRepository.jobs.recordCounter(VOICE_ISOLATION_GATE_METRIC, 1, { reason });
   }
 
-  private producerIdentity(config: { model: string; language: string }): AiVideoTranscriptionProducerIdentity {
+  private usesPrimaryIsolation(config: {
+    voiceIsolationPrimary?: boolean;
+    voiceIsolationEnabled: boolean;
+    voiceIsolationUrl?: string;
+  }): boolean {
+    return config.voiceIsolationPrimary === true && config.voiceIsolationEnabled && !!config.voiceIsolationUrl;
+  }
+
+  private producerIdentity(
+    config: { model: string; language: string },
+    primaryIsolation = false,
+  ): AiVideoTranscriptionProducerIdentity {
     return {
       model: config.model,
-      producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
+      producerVersion: primaryIsolation
+        ? `${AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION}-isolated-primary`
+        : AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
       language: config.language,
       coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
+      ...(primaryIsolation && { voiceIsolation: AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION }),
     };
   }
 
   /** Admin coverage totals (see the repository for the SQL classification). */
   async getCoverageCounts(): Promise<TranscriptionCoverageCounts> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
-    const runKey = createVideoTranscriptionRunKey({
-      model: config.model,
-      producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
-      language: config.language,
-      coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
-    });
-    const legacyRunKey = createLegacyVideoTranscriptionRunKey(config.model, AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION);
-    const isolatedRunKey = createVideoTranscriptionRunKey({
-      model: config.model,
-      producerVersion: AI_VIDEO_TRANSCRIPTION_PRODUCER_VERSION,
-      language: config.language,
-      coveragePolicy: AI_VIDEO_TRANSCRIPTION_COVERAGE_POLICY,
-      voiceIsolation: AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION,
-    });
+    const primaryIsolation = this.usesPrimaryIsolation(config);
+    const runKey = createVideoTranscriptionRunKey(this.producerIdentity(config, primaryIsolation));
+    const legacyRunKey = primaryIsolation
+      ? null
+      : createLegacyVideoTranscriptionRunKey(config.model, AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION);
+    const isolatedRunKey = primaryIsolation
+      ? runKey
+      : createVideoTranscriptionRunKey({
+          ...this.producerIdentity(config),
+          voiceIsolation: AI_VIDEO_TRANSCRIPTION_VOICE_ISOLATION,
+        });
     return this.transcriptionRepository.getCoverageCounts(runKey, legacyRunKey, TRANSCRIPT_INDEX_VERSION, {
       isolatedRunKey,
       voiceIsolationEnabled: config.voiceIsolationEnabled,

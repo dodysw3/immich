@@ -55,12 +55,19 @@ it.each(['isolate', 'transcribe'] as const)(
       status = 200;
       body =
         route === 'isolate'
-          ? { audio: audio.toString('base64'), sampleRate: 16_000 }
-          : { noSpeech: true, language: null, languageProbability: null, segments: [] };
+          ? { model: 'inworld/voice-isolator', audio: audio.toString('base64'), sampleRate: 16_000 }
+          : {
+              model: 'Dafisns/whisper-turbo-multilingual-cf-ct2',
+              noSpeech: true,
+              language: null,
+              languageProbability: null,
+              segments: [],
+            };
       await expect(call()).resolves.toEqual(
         route === 'isolate'
-          ? audio
+          ? { audio, model: 'inworld/voice-isolator' }
           : expect.objectContaining({
+              model: 'Dafisns/whisper-turbo-multilingual-cf-ct2',
               noSpeech: true,
               segments: [],
               language: undefined,

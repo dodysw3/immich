@@ -179,6 +179,7 @@ export const envData: EnvData = {
     concurrency: 1,
     voiceIsolationMinSpeechScore: 0.8,
     voiceIsolationEnabled: false,
+    voiceIsolationPrimaryGate: false,
     voiceIsolationMinSpeechMs: 600,
     voiceIsolationMusicDominanceRatio: 1,
     voiceIsolationMusicExclusion: true,

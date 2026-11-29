@@ -6,6 +6,8 @@ import { TelemetryRepository } from 'src/repositories/telemetry.repository.js';
 import { isTranscriptionSegmentAudible } from 'src/utils/ai-video-transcription.js';
 
 type TranscribeResponse = {
+  /** Served model id reported by the sidecar (absent from older sidecars). */
+  model?: string | null;
   language?: string | null;
   languageProbability?: number | null;
   noSpeech?: boolean;
@@ -15,6 +17,8 @@ type TranscribeResponse = {
 };
 
 type IsolateResponse = {
+  /** Served model id reported by the sidecar (absent from older sidecars). */
+  model?: string | null;
   audio?: string;
   sampleRate?: number;
 };
@@ -23,6 +27,12 @@ type IsolateResponse = {
 // seconds per request and queues them serially), so like the caption client the
 // socket timeouts stay off and the per-request AbortController is the deadline.
 const transcriptionDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
+/** Sidecar-reported model id, normalized to absent when blank. */
+const normalizeModelId = (model: string | null | undefined): string | undefined => {
+  const trimmed = model?.trim();
+  return trimmed || undefined;
+};
 
 export class AiVideoTranscriptionClientError extends Error {
   constructor(
@@ -43,6 +53,8 @@ export class AiVideoTranscriptionClientError extends Error {
 }
 
 export type AiVideoTranscriptionResponse = {
+  /** Model id the sidecar reported serving for this transcript. */
+  model?: string;
   language?: string;
   languageProbability?: number;
   noSpeech: boolean;
@@ -50,6 +62,12 @@ export type AiVideoTranscriptionResponse = {
   segments: Array<{ startSec: number; endSec: number; text: string }>;
   /** Confidence evidence for the isolation gate/acceptance (voice-isolation pass). */
   diagnostics: { meanAvgLogProb?: number; speechRatio?: number; segmentCount: number };
+};
+
+export type AiVoiceIsolationResponse = {
+  audio: Buffer;
+  /** Model id the isolating sidecar reported serving. */
+  model?: string;
 };
 
 export type TranscriptionRequestClass = 'live' | 'backfill';
@@ -159,6 +177,7 @@ export class AiVideoTranscriptionClient {
       );
       this.recordRequest(backend, 'success', Date.now() - startedAt);
       return {
+        model: normalizeModelId(payload.model),
         language: payload.language ?? undefined,
         languageProbability: payload.languageProbability ?? undefined,
         noSpeech,
@@ -187,7 +206,7 @@ export class AiVideoTranscriptionClient {
   async isolateVoice(
     audio: Buffer,
     options?: { outputSampleRate?: number; requestClass?: TranscriptionRequestClass },
-  ): Promise<Buffer> {
+  ): Promise<AiVoiceIsolationResponse> {
     const config = this.configRepository.getEnv().aiVideoTranscription;
     if (!config.voiceIsolationUrl) {
       throw new AiVideoTranscriptionClientError('feature_disabled', 'Voice isolation endpoint is not configured');
@@ -224,7 +243,7 @@ export class AiVideoTranscriptionClient {
         throw new AiVideoTranscriptionClientError('invalid_output', 'Voice isolation returned no audio');
       }
       this.recordRequest('voice-isolator', 'success', Date.now() - startedAt);
-      return Buffer.from(payload.audio, 'base64');
+      return { audio: Buffer.from(payload.audio, 'base64'), model: normalizeModelId(payload.model) };
     } catch (error) {
       const normalized =
         error instanceof AiVideoTranscriptionClientError

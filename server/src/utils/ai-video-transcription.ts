@@ -195,6 +195,46 @@ export const evaluateVoiceIsolationGate = (
   return { isolate: true, reason: 'scheduled' };
 };
 
+/**
+Evidence-only gate for primary-isolation mode, decided before any decode where
+no raw baseline exists yet. Refuses isolation where it provably cannot help:
+without sustained speech evidence the raw decode is already final (and the
+sidecar's noise-hallucination filter covers whisper's failure mode there), and
+music/singing dominance is the same exclusion the second pass applies — the
+mask cannot rescue lyrics over a music bed. `null` evidence (no completed
+audio-events run) always schedules: absence of evidence must not skip.
+*/
+export const evaluatePrimaryIsolationGate = (
+  evidence: VoiceIsolationEvidence | null,
+  thresholds?: Partial<VoiceIsolationGateThresholds>,
+): { isolate: boolean; reason: VoiceIsolationGateReason } => {
+  if (!evidence) {
+    return { isolate: true, reason: 'scheduled' };
+  }
+  const resolved: VoiceIsolationGateThresholds = {
+    minSpeechScore: VOICE_ISOLATION_GATE_MIN_YAMNET_SPEECH,
+    minSpeechMs: VOICE_ISOLATION_GATE_MIN_SPEECH_MS,
+    musicDominanceRatio: VOICE_ISOLATION_GATE_MUSIC_DOMINANCE_RATIO,
+    musicExclusion: true,
+    ...thresholds,
+  };
+
+  if (evidence.speechPeak < resolved.minSpeechScore || evidence.speechMs < resolved.minSpeechMs) {
+    return { isolate: false, reason: 'no-speech-evidence' };
+  }
+
+  if (resolved.musicExclusion && evidence.musicMs > 0) {
+    const speechLeads =
+      evidence.speechMs >= evidence.musicMs * resolved.musicDominanceRatio ||
+      evidence.speechMs >= resolved.minSpeechMs * VOICE_ISOLATION_GATE_MUSIC_DOMINANCE_BYPASS_FACTOR;
+    if (!speechLeads) {
+      return { isolate: false, reason: 'music-excluded' };
+    }
+  }
+
+  return { isolate: true, reason: 'scheduled' };
+};
+
 export const shouldIsolateVoice = (input: VoiceIsolationGateInput): boolean =>
   evaluateVoiceIsolationGate(input).isolate;
 
@@ -259,9 +299,8 @@ export const selectEffectiveCompletedRun = (
     }
     return run;
   }
-  // Only rejected isolated runs exist (should not happen: the raw run that
-  // triggered them always completes first); newest is the least surprising.
-  return completed[0] ?? null;
+  // With primary isolation there may be no completed raw run to fall back to.
+  return null;
 };
 
 /**

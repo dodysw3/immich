@@ -17,7 +17,11 @@ import {
 } from 'src/dtos/ai-video-transcription.dto.js';
 import { AssetMetadataKey, AssetType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
-import { createTranscriptionRevision, selectEffectiveCompletedRun } from 'src/utils/ai-video-transcription.js';
+import {
+  createTranscriptionRevision,
+  selectEffectiveCompletedRun,
+  type VoiceIsolationGateReason,
+} from 'src/utils/ai-video-transcription.js';
 
 export type AiVideoTranscriptionClaim =
   | {
@@ -239,8 +243,19 @@ export class AiVideoTranscriptionRepository {
       metrics?: AiVideoTranscriptionMetrics;
       /** Confidence evidence of the produced transcript (voice-isolation pass). */
       quality?: { meanAvgLogProb?: number; speechRatio?: number };
-      /** Voice-isolation verdict; only meaningful on isolated runs. */
-      voiceIsolation?: { accepted: boolean };
+      /**
+      Voice-isolation verdict; only meaningful on isolated runs. `accepted`
+      marks the transcript as final under this producer even when `gateSkip`
+      is set — isolation was refused by the pre-decode evidence gate, so the
+      raw decode is the served transcript.
+      */
+      voiceIsolation?: { accepted: boolean; gateSkip?: VoiceIsolationGateReason };
+      /**
+      Label of the model(s) the sidecars reported serving, replacing the
+      configured guess. Only the display label is replaced: producer.model stays
+      the identity model the run key was derived from.
+      */
+      model?: string;
     },
     finishedAt = new Date(),
   ): Promise<boolean> {
@@ -261,6 +276,7 @@ export class AiVideoTranscriptionRepository {
         metrics: options.metrics ?? run.metrics,
         quality: options.quality ?? run.quality,
         voiceIsolation: options.voiceIsolation ?? run.voiceIsolation,
+        model: options.model ?? run.model,
         // Raw backfill may yield too. Keep its diagnostics only while needed
         // for resume; completed raw metadata retains its existing format.
         ...(!run.config.voiceIsolation &&
@@ -288,7 +304,16 @@ export class AiVideoTranscriptionRepository {
     chunkIndex: number,
     segments: AiVideoTranscriptionSegment[],
     covered: AiVideoTranscriptionCoverageInterval,
-    options?: { completedAt?: Date; evidence?: AiVideoTranscriptionChunkEvidence },
+    options?: {
+      completedAt?: Date;
+      evidence?: AiVideoTranscriptionChunkEvidence;
+      /**
+      Label of the model(s) the sidecars reported serving, replacing the
+      configured guess. Only the display label is replaced: producer.model stays
+      the identity model the run key was derived from.
+      */
+      model?: string;
+    },
   ): Promise<boolean> {
     const next = await this.updateRun(assetId, runKey, (run) => {
       if (run.status !== 'running' || !run.chunks) {
@@ -311,6 +336,7 @@ export class AiVideoTranscriptionRepository {
         chunks,
         segments: [...run.segments, ...segments],
         coverage: { intervals },
+        ...(options?.model && { model: options.model }),
       };
     });
     return next !== null;
@@ -474,7 +500,7 @@ export class AiVideoTranscriptionRepository {
   */
   async getCoverageCounts(
     currentRunKey: string,
-    legacyRunKey: string,
+    legacyRunKey: string | null,
     indexVersion: number,
     options: { isolatedRunKey?: string; voiceIsolationEnabled?: boolean } = {},
   ): Promise<TranscriptionCoverageCounts> {
@@ -485,7 +511,7 @@ export class AiVideoTranscriptionRepository {
         select
           a.id as asset_id,
           coalesce(m.value -> 'runs' -> ${currentRunKey}, null) as current_run,
-          coalesce(m.value -> 'runs' -> ${legacyRunKey}, null) as legacy_run,
+          coalesce(m.value -> 'runs' -> ${legacyRunKey}::text, null) as legacy_run,
           coalesce(m.value -> 'runs' -> ${isolatedRunKey}::text, null) as isolated_run,
           s.error as index_error,
           s."indexVersion" as index_version,
