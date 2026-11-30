@@ -115,6 +115,10 @@ export const EnvSchema = z
       discordWebhookUrl.optional(),
     ),
     IMMICH_AI_IMAGE_INTERPRETATION_DISCORD_INCLUDE_THUMBNAIL: stringBool.optional(),
+    IMMICH_QUEUE_WATCHDOG_DISCORD_WEBHOOK_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      discordWebhookUrl.optional(),
+    ),
     IMMICH_AI_VIDEO_CAPTIONING_ENABLED: stringBool.optional(),
     IMMICH_AI_VIDEO_CAPTIONING_URL: z.string().url().optional(),
     IMMICH_AI_VIDEO_CAPTIONING_API_KEY: z.preprocess(

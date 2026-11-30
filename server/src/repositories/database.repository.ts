@@ -465,9 +465,19 @@ export class DatabaseRepository {
     });
   }
 
-  async withLock<R>(lock: DatabaseLock, callback: () => Promise<R>): Promise<R> {
+  /**
+  Acquires the in-process mutex plus the cluster advisory lock around `callback`.
+  `timeoutMs` puts a hard ceiling on the entire locked section (connection
+  reserve, advisory lock, callback, release): a hung section can no longer wedge
+  the queue because the race resolves, the in-process mutex frees, and the error
+  propagates into the job's retry budget. The abandoned section keeps running
+  orphaned — its TCP keepalive reaps the connection and its late rejection is
+  swallowed. Without `timeoutMs` the old wait-forever semantics apply (migrations
+  and storage-template sweeps legitimately run long).
+  */
+  async withLock<R>(lock: DatabaseLock, callback: () => Promise<R>, timeoutMs?: number): Promise<R> {
     let res;
-    await this.asyncLock.acquire(DatabaseLock[lock], async () => {
+    const run = async (): Promise<void> => {
       await this.db.connection().execute(async (connection) => {
         try {
           await this.acquireLock(lock, connection);
@@ -476,7 +486,32 @@ export class DatabaseRepository {
           await this.releaseLock(lock, connection);
         }
       });
+    };
+
+    if (timeoutMs === undefined) {
+      await this.asyncLock.acquire(DatabaseLock[lock], run);
+      return res as R;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`withLock(${DatabaseLock[lock]}) timed out after ${timeoutMs}ms`)),
+        timeoutMs,
+      );
     });
+    timeout.catch(() => {}); // the loser of the race still rejects later; keep it off the unhandled-rejection path
+    try {
+      await this.asyncLock.acquire(DatabaseLock[lock], async () => {
+        const runPromise = run();
+        runPromise.catch(() => {}); // the abandoned section's late failure surfaces via the race, not here
+        await Promise.race([runPromise, timeout]);
+      });
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
 
     return res as R;
   }

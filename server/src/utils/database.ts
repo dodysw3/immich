@@ -19,7 +19,7 @@ import {
 } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import { Notice, PostgresError } from 'postgres';
+import { Notice, PostgresError, type Sql } from 'postgres';
 import { LockableProperty, Person, columns, lockableProperties } from 'src/database.js';
 import { DummyValue, GenerateSqlQueries } from 'src/decorators.js';
 import { AssetEditActionItem } from 'src/dtos/editing.dto.js';
@@ -55,14 +55,25 @@ import { fromChecksum } from 'src/utils/request.js';
 export const getKyselyConfig = (connection: DatabaseConnectionParams): KyselyConfig => {
   return {
     dialect: new PostgresJSDialect({
-      postgres: createPostgres({
-        connection,
-        onNotice: (notice: Notice) => {
-          if (notice['severity'] !== 'NOTICE') {
-            console.warn('Postgres notice:', notice);
-          }
-        },
-      }),
+      // createPostgres has no TCP keep-alive knob; set it on the shared options
+      // object before the pool opens any sockets so half-open connections are
+      // reaped by keep-alive probes and surface as immediate query errors
+      // (with log_disconnections evidence in Postgres) instead of lingering as
+      // poisoned pool entries that fail jobs on their next write — the recurring
+      // trigger of the stuck facialRecognition queue.
+      postgres: ((sql: Sql<Record<string, unknown>>) => {
+        sql.options.keep_alive = 60;
+        return sql;
+      })(
+        createPostgres({
+          connection,
+          onNotice: (notice: Notice) => {
+            if (notice['severity'] !== 'NOTICE') {
+              console.warn('Postgres notice:', notice);
+            }
+          },
+        }),
+      ),
     }),
     plugins: [new SafeNullComparisonPlugin()],
     log(event) {

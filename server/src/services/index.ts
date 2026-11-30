@@ -46,6 +46,7 @@ import { PasskeyService } from 'src/services/passkey.service.js';
 import { PdfService } from 'src/services/pdf.service.js';
 import { PersonService } from 'src/services/person.service.js';
 import { PluginService } from 'src/services/plugin.service.js';
+import { QueueWatchdogService } from 'src/services/queue-watchdog.service.js';
 import { QueueService } from 'src/services/queue.service.js';
 import { SearchService } from 'src/services/search.service.js';
 import { ServerService } from 'src/services/server.service.js';
@@ -128,6 +129,7 @@ export const services = [
   VideoFaceService,
   PluginService,
   QueueService,
+  QueueWatchdogService,
   SearchService,
   ServerService,
   SessionService,

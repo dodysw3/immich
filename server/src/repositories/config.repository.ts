@@ -166,6 +166,10 @@ export interface EnvData {
     };
   };
 
+  queueWatchdog: {
+    discordWebhookUrl?: string;
+  };
+
   aiInterpretSearch: {
     enabled: boolean;
     url?: string;
@@ -602,6 +606,10 @@ const getEnv = (): EnvData => {
         webhookUrl: dto.IMMICH_AI_IMAGE_INTERPRETATION_DISCORD_WEBHOOK_URL,
         includeThumbnail: dto.IMMICH_AI_IMAGE_INTERPRETATION_DISCORD_INCLUDE_THUMBNAIL ?? false,
       },
+    },
+
+    queueWatchdog: {
+      discordWebhookUrl: dto.IMMICH_QUEUE_WATCHDOG_DISCORD_WEBHOOK_URL,
     },
 
     aiInterpretSearch: {

@@ -410,6 +410,14 @@ export class JobRepository {
       case JobName.FacialRecognitionQueueAll: {
         return { deduplication: { id: JobName.FacialRecognitionQueueAll } };
       }
+      case JobName.FacialRecognition: {
+        // Recurring silent DB connection deaths used to kill in-flight
+        // recognition jobs outright; attempts:1 meant those faces were dropped
+        // until the next queue sweep. Retry transient failures with backoff —
+        // handleRecognizeFaces is idempotent (assigned faces skip, person
+        // updates converge) and the withLock timeout bounds each attempt.
+        return { attempts: 3, backoff: { type: 'exponential', delay: 10_000 } };
+      }
       case JobName.VersionCheck: {
         return { deduplication: { id: JobName.VersionCheck } };
       }

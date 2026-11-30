@@ -133,6 +133,8 @@ export const envData: EnvData = {
     discord: { includeThumbnail: true },
   },
 
+  queueWatchdog: { discordWebhookUrl: undefined },
+
   aiInterpretSearch: {
     enabled: false,
     model: 'bge-m3-Q8_0',
