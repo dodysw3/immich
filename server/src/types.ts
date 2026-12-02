@@ -441,6 +441,7 @@ export type JobItem =
   | { name: JobName.FaceRecheckQueueAll; data?: IBaseJob }
   | { name: JobName.FaceRecheck; data: IEntityJob }
   | { name: JobName.AssetVideoFaceScan; data: IEntityJob & { budgetOverride?: number } }
+  | { name: JobName.VideoFaceRematch; data: INightlyJob }
   | { name: JobName.FacialRecognitionQueueAll; data: IFacialRecognitionQueueAll }
   | { name: JobName.FacialRecognition; data: IDeferrableJob }
   | { name: JobName.PersonGenerateThumbnail; data: IPersonJob }
@@ -609,7 +610,16 @@ export type MediaLocation = { location: string };
 
 export interface SystemMetadata extends Record<SystemMetadataKey, Record<string, any>> {
   [SystemMetadataKey.AdminOnboarding]: { isOnboarded: boolean };
-  [SystemMetadataKey.FacialRecognitionState]: { lastRun?: string };
+  [SystemMetadataKey.FacialRecognitionState]: {
+    lastRun?: string;
+    lastWeeklyRun?: string;
+    lastFullRun?: string;
+  };
+  [SystemMetadataKey.VideoFaceRematchState]: {
+    lastRun?: string;
+    lastWeeklyRun?: string;
+    lastFullRun?: string;
+  };
   [SystemMetadataKey.License]: { licenseKey: string; activationKey: string; activatedAt: Date };
   [SystemMetadataKey.MaintenanceMode]: MaintenanceModeState;
   [SystemMetadataKey.MediaLocation]: MediaLocation;

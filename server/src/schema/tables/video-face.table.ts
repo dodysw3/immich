@@ -82,6 +82,11 @@ export class VideoFaceRunTable {
 @UpdatedAtTrigger('video_face_updatedAt')
 @Index({ columns: ['assetId', 'identityKey'], unique: true })
 @Index({ columns: ['runId'] })
+@Index({
+  name: 'video_face_unlinked_updatedAt_idx',
+  columns: ['updatedAt'],
+  where: '"assetFaceId" IS NULL AND "flagged" = false',
+})
 @Table('video_face')
 export class VideoFaceTable {
   @PrimaryGeneratedColumn()

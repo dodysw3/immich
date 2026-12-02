@@ -1458,8 +1458,92 @@ describe(PersonService.name, () => {
       ]);
       expect(mocks.systemMetadata.set).toHaveBeenCalledWith(SystemMetadataKey.FacialRecognitionState, {
         lastRun: expect.any(String),
+        lastWeeklyRun: expect.any(String),
+        lastFullRun: expect.any(String),
       });
       expect(mocks.database.vacuum).not.toHaveBeenCalled();
+    });
+
+    it('should filter nightly daily tier to faces updated within 7 days', async () => {
+      vi.useFakeTimers();
+      try {
+        const now = new Date(2026, 11, 8, 0, 0, 0); // Tuesday
+        vi.setSystemTime(now);
+        const state = {
+          lastRun: new Date(2026, 11, 7, 0, 0, 0).toISOString(),
+          lastWeeklyRun: new Date(2026, 11, 5, 0, 0, 0).toISOString(),
+          lastFullRun: new Date(2026, 11, 1, 0, 0, 0).toISOString(),
+        };
+        const face = AssetFaceFactory.create();
+        mocks.systemMetadata.get.mockImplementation(async (key) =>
+          key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined,
+        );
+        mocks.person.getLatestFaceDate.mockResolvedValue(new Date(2026, 11, 7, 12, 0, 0).toISOString());
+        mocks.person.getAllFaces.mockReturnValue(makeStream([face]));
+        mocks.job.getJobCounts.mockResolvedValue({
+          active: 1,
+          waiting: 0,
+          completed: 0,
+          failed: 0,
+          delayed: 0,
+        });
+
+        await sut.handleQueueRecognizeFaces({ force: false, nightly: true });
+
+        expect(mocks.person.getAllFaces).toHaveBeenCalledWith({
+          personGroupId: null,
+          sourceType: SourceType.MachineLearning,
+          updatedAfter: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000),
+        });
+        expect(mocks.systemMetadata.set).toHaveBeenCalledWith(SystemMetadataKey.FacialRecognitionState, {
+          lastRun: now.toISOString(),
+          lastWeeklyRun: state.lastWeeklyRun,
+          lastFullRun: state.lastFullRun,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('should run nightly Saturday weekly tier (28d) even if no new photo face was detected since lastRun', async () => {
+      vi.useFakeTimers();
+      try {
+        const now = new Date(2026, 11, 5, 0, 0, 0); // Saturday
+        vi.setSystemTime(now);
+        const state = {
+          lastRun: new Date(2026, 11, 4, 0, 0, 0).toISOString(),
+          lastWeeklyRun: new Date(2026, 11, 1, 0, 0, 0).toISOString(),
+          lastFullRun: new Date(2026, 11, 1, 0, 0, 0).toISOString(),
+        };
+        const face = AssetFaceFactory.create();
+        mocks.systemMetadata.get.mockImplementation(async (key) =>
+          key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined,
+        );
+        mocks.person.getLatestFaceDate.mockResolvedValue(new Date(2026, 11, 2, 0, 0, 0).toISOString());
+        mocks.person.getAllFaces.mockReturnValue(makeStream([face]));
+        mocks.job.getJobCounts.mockResolvedValue({
+          active: 1,
+          waiting: 0,
+          completed: 0,
+          failed: 0,
+          delayed: 0,
+        });
+
+        await sut.handleQueueRecognizeFaces({ force: false, nightly: true });
+
+        expect(mocks.person.getAllFaces).toHaveBeenCalledWith({
+          personGroupId: null,
+          sourceType: SourceType.MachineLearning,
+          updatedAfter: new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000),
+        });
+        expect(mocks.systemMetadata.set).toHaveBeenCalledWith(SystemMetadataKey.FacialRecognitionState, {
+          lastRun: now.toISOString(),
+          lastWeeklyRun: now.toISOString(),
+          lastFullRun: state.lastFullRun,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should skip nightly if no new face has been added since last run', async () => {

@@ -250,6 +250,7 @@ export const EnvSchema = z
     IMMICH_VIDEO_FACE_SCAN_MIN_GAP_MS: z.coerce.number().int().min(100).optional(),
     IMMICH_VIDEO_FACE_SCAN_SATURATION: z.coerce.number().int().min(1).max(32).optional(),
     IMMICH_VIDEO_FACE_SCAN_IDENTITIES_CAP: z.coerce.number().int().min(1).max(200).optional(),
+    IMMICH_VIDEO_FACE_SCAN_CONCURRENCY: z.coerce.number().int().min(1).max(8).optional(),
     DB_DATABASE_NAME: z.string().optional(),
     DB_HOSTNAME: z.string().optional(),
     DB_PASSWORD: z.string().optional(),

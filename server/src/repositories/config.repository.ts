@@ -281,6 +281,8 @@ export interface EnvData {
     minGapMs: number;
     saturation: number;
     identitiesCap: number;
+    // Bull worker concurrency for the videoFaceScan queue
+    concurrency: number;
   };
 
   noColor: boolean;
@@ -717,6 +719,7 @@ const getEnv = (): EnvData => {
       minGapMs: dto.IMMICH_VIDEO_FACE_SCAN_MIN_GAP_MS || 1500,
       saturation: dto.IMMICH_VIDEO_FACE_SCAN_SATURATION || 6,
       identitiesCap: dto.IMMICH_VIDEO_FACE_SCAN_IDENTITIES_CAP || 30,
+      concurrency: dto.IMMICH_VIDEO_FACE_SCAN_CONCURRENCY || 1,
     },
 
     noColor: !!dto.NO_COLOR,

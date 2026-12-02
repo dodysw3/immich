@@ -63,6 +63,7 @@ import type { JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
 import { asDateString, asDateTimeString } from 'src/utils/date.js';
 import { isWrappedDuplicate } from 'src/utils/face-box.js';
+import { nextNightlyRecognitionState, selectNightlyRecognitionTier } from 'src/utils/facial-recognition-schedule.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { isHttpException } from 'src/utils/logger.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
@@ -1125,13 +1126,25 @@ export class PersonService extends BaseService {
 
       await this.jobRepository.waitForQueueCompletion(QueueName.ThumbnailGeneration, QueueName.FaceDetection);
 
+      let state;
+      const now = new Date();
+      let selection: ReturnType<typeof selectNightlyRecognitionTier> = { tier: 'full' };
       if (nightly) {
-        const [state, latestFaceDate] = await Promise.all([
+        const [savedState, latestFaceDate] = await Promise.all([
           this.systemMetadataRepository.get(SystemMetadataKey.FacialRecognitionState),
           this.personRepository.getLatestFaceDate(),
         ]);
+        state = savedState;
+        selection = force ? { tier: 'full' } : selectNightlyRecognitionTier(now, state);
 
-        if (state?.lastRun && latestFaceDate && state.lastRun > latestFaceDate) {
+        // Skip-when-idle only applies to the daily tier (or force+nightly); weekly/monthly sweeps
+        // still run to catch manual tagging/merging done on quiet upload days.
+        if (
+          (selection.tier === 'daily' || force) &&
+          state?.lastRun &&
+          latestFaceDate &&
+          state.lastRun > latestFaceDate
+        ) {
           this.logger.debug('Skipping facial recognition nightly since no face has been added since the last run');
           return JobStatus.Skipped;
         }
@@ -1154,10 +1167,23 @@ export class PersonService extends BaseService {
 
       const lastRun = new Date().toISOString();
 
+      if (nightly) {
+        this.logger.log(
+          `Facial recognition nightly tier ${selection.tier}${
+            selection.updatedAfter ? ` (faces updated after ${selection.updatedAfter.toISOString()})` : ' (all ages)'
+          }`,
+        );
+      }
+
       const faces = this.personRepository.getAllFaces(
         force
           ? { clusterGroupId, sourceType: clusterGroupId ? SourceType.MachineLearning : undefined }
-          : { personGroupId: null, clusterGroupId, sourceType: SourceType.MachineLearning },
+          : {
+              personGroupId: null,
+              clusterGroupId,
+              sourceType: SourceType.MachineLearning,
+              ...(selection.updatedAfter && { updatedAfter: selection.updatedAfter }),
+            },
       );
       for await (const batch of batched(faces)) {
         await this.jobRepository.queueAll(
@@ -1165,7 +1191,10 @@ export class PersonService extends BaseService {
         );
       }
 
-      await this.systemMetadataRepository.set(SystemMetadataKey.FacialRecognitionState, { lastRun });
+      await this.systemMetadataRepository.set(
+        SystemMetadataKey.FacialRecognitionState,
+        nightly ? nextNightlyRecognitionState(state, selection.tier, lastRun) : { lastRun },
+      );
 
       return JobStatus.Success;
     });

@@ -414,6 +414,9 @@ export class JobRepository {
       case JobName.FacialRecognitionQueueAll: {
         return { deduplication: { id: JobName.FacialRecognitionQueueAll } };
       }
+      case JobName.VideoFaceRematch: {
+        return { deduplication: { id: JobName.VideoFaceRematch } };
+      }
       case JobName.FacialRecognition: {
         // Recurring silent DB connection deaths used to kill in-flight
         // recognition jobs outright; attempts:1 meant those faces were dropped

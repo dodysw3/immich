@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { OnJob } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
 import { VideoFaceRunDto, VideoFacesResponseDto, type VideoFaceDto } from 'src/dtos/video-face.dto.js';
-import { AssetType, AssetVisibility, CacheControl, JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
+import { AssetType, AssetVisibility, CacheControl, JobName, JobStatus, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
@@ -22,7 +22,9 @@ import { VideoFaceRepository, type VideoFaceUpsert } from 'src/repositories/vide
 import type { JobOf } from 'src/types.js';
 import { requireAccess } from 'src/utils/access.js';
 import { getConfig } from 'src/utils/config.js';
+import { nextNightlyRecognitionState, selectNightlyRecognitionTier } from 'src/utils/facial-recognition-schedule.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
+import { isFacialRecognitionEnabled } from 'src/utils/misc.js';
 import {
   VIDEO_FACE_DEFAULT_CONFIG,
   assignIdentityKeys,
@@ -210,6 +212,7 @@ export class VideoFaceService {
       const publishedCount = await this.publish(
         id,
         asset.clusterGroupId,
+        new Date(asset.fileCreatedAt),
         result.identities,
         idMap,
         previousPublished,
@@ -253,6 +256,162 @@ export class VideoFaceService {
         await this.cleanup(result);
       }
     }
+  }
+
+  /**
+  Nightly known-person re-match for unlinked video faces. With match-only
+  publishing, video identities that matched nobody at scan time stay unlinked;
+  this sweep promotes them once new photos/people make them matchable. Uses
+  the same nightly age tiers as asset_face recognition (daily <= 7d old rows,
+  weekly <= 28d on Saturdays, full on the 1st) so the full 50k-video corpus is
+  only re-checked monthly. Runs on the FacialRecognition queue so it never
+  competes with a large videoFaceScan backfill.
+  */
+  @OnJob({ name: JobName.VideoFaceRematch, queue: QueueName.FacialRecognition })
+  async handleVideoFaceRematch({ nightly, force }: JobOf<JobName.VideoFaceRematch>): Promise<JobStatus> {
+    const { env } = this.resolvedConfig();
+    if (!env.enabled) {
+      return JobStatus.Skipped;
+    }
+
+    const { machineLearning } = await getConfig(
+      { configRepo: this.configRepository, metadataRepo: this.systemMetadataRepository, logger: this.logger },
+      { withCache: true },
+    );
+    if (!isFacialRecognitionEnabled(machineLearning)) {
+      return JobStatus.Skipped;
+    }
+
+    const state = nightly
+      ? await this.systemMetadataRepository.get(SystemMetadataKey.VideoFaceRematchState)
+      : undefined;
+    const now = new Date();
+    const selection = nightly && !force ? selectNightlyRecognitionTier(now, state) : { tier: 'full' as const };
+    const startedAt = Date.now();
+
+    const maxDistance = machineLearning.facialRecognition.maxDistance;
+    let checked = 0;
+    let matched = 0;
+    // stream order: assetId asc, then bestSizePx*bestScore desc — caching only
+    // the current asset keeps memory O(1) while preserving best-exemplar-first
+    let cachedAssetId: string | null = null;
+    let cachedTakenGroups = new Set<string>();
+
+    const lookupOne = async (row: UnlinkedVideoFaceRow): Promise<string | null> => {
+      try {
+        const [match] = await this.searchRepository.searchFaces({
+          clusterGroupId: row.clusterGroupId,
+          embedding: toPgVector(row.embedding as number[]),
+          maxDistance,
+          numResults: 1,
+          hasPerson: true,
+          minBirthDate: new Date(row.fileCreatedAt),
+        });
+        return match?.personGroupId ?? null;
+      } catch (error) {
+        this.logger.warn(`Video face rematch lookup failed for ${row.id}: ${error}`);
+        return null;
+      }
+    };
+
+    const flushBatch = async (rows: UnlinkedVideoFaceRow[]) => {
+      // run up to 4 vector lookups concurrently while preserving input order
+      const personGroupIds: (string | null)[] = Array.from({ length: rows.length }, () => null);
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(4, rows.length) }, async () => {
+        while (cursor < rows.length) {
+          const index = cursor++;
+          personGroupIds[index] = await lookupOne(rows[index]);
+        }
+      });
+      await Promise.all(workers);
+
+      const facesToAdd: Parameters<typeof this.personRepository.refreshFaces>[0] = [];
+      const embeddings: Parameters<typeof this.personRepository.refreshFaces>[2] = [];
+      const links: { videoFaceId: string; faceId: string }[] = [];
+
+      for (const [index, row] of rows.entries()) {
+        const personGroupId = personGroupIds[index];
+        if (!personGroupId) {
+          continue;
+        }
+        if (cachedAssetId !== row.assetId) {
+          cachedAssetId = row.assetId;
+          cachedTakenGroups = await this.videoFaceRepository.getMatchedPersonGroupsForAsset(row.assetId);
+        }
+        if (cachedTakenGroups.has(personGroupId)) {
+          continue;
+        }
+        const sighting = await this.videoFaceRepository.getBestSighting(row.id, row.bestFrameMs);
+        if (!sighting) {
+          this.logger.warn(`Video face ${row.id} has no sightings; skipping rematch publish`);
+          continue;
+        }
+        const faceId = this.cryptoRepository.randomUUID();
+        cachedTakenGroups.add(personGroupId);
+        facesToAdd.push({
+          id: faceId,
+          assetId: row.assetId,
+          imageWidth: sighting.imageWidth,
+          imageHeight: sighting.imageHeight,
+          boundingBoxX1: sighting.x1,
+          boundingBoxY1: sighting.y1,
+          boundingBoxX2: sighting.x2,
+          boundingBoxY2: sighting.y2,
+          frameTimeMs: sighting.timeMs,
+          personGroupId,
+        });
+        embeddings.push({ faceId, embedding: toPgVector(row.embedding as number[]) });
+        links.push({ videoFaceId: row.id, faceId });
+      }
+
+      if (facesToAdd.length === 0) {
+        return;
+      }
+
+      await this.personRepository.refreshFaces(facesToAdd, [], embeddings);
+      for (const { videoFaceId, faceId } of links) {
+        await this.videoFaceRepository.linkAssetFace(videoFaceId, faceId);
+      }
+      matched += links.length;
+    };
+
+    type UnlinkedVideoFaceRow = {
+      id: string;
+      assetId: string;
+      bestFrameMs: number;
+      bestScore: number;
+      bestSizePx: number;
+      embedding: unknown;
+      fileCreatedAt: Date;
+      clusterGroupId: string;
+    };
+
+    const batch: UnlinkedVideoFaceRow[] = [];
+    for await (const row of this.videoFaceRepository.streamUnlinkedFaces(selection.updatedAfter)) {
+      checked += 1;
+      batch.push(row);
+      if (batch.length >= 16) {
+        await flushBatch(batch.splice(0));
+      }
+    }
+    if (batch.length > 0) {
+      await flushBatch(batch);
+    }
+
+    if (nightly) {
+      await this.systemMetadataRepository.set(
+        SystemMetadataKey.VideoFaceRematchState,
+        nextNightlyRecognitionState(state, selection.tier, now.toISOString()),
+      );
+    }
+
+    this.logger.log(
+      `Video face rematch (${selection.tier}${
+        selection.updatedAfter ? `, updatedAfter=${selection.updatedAfter.toISOString()}` : ', all ages'
+      }): checked ${checked} unlinked faces, promoted ${matched} to existing people in ${Date.now() - startedAt}ms`,
+    );
+    return JobStatus.Success;
   }
 
   /** Faces-in-this-video strip data (owner-scoped read). */
@@ -469,15 +628,17 @@ export class VideoFaceService {
   }
 
   /**
-  Publish one representative per global person: representatives matching the
-  same existing person collapse to the best; each unmatched identity
-  publishes its own representative (normal recognition + minFaces applies
-  downstream). Previously published rows that were not re-published are
+  Publish one representative per matched global person: representatives matching
+  the same existing person collapse to the best. Unmatched identities stay in
+  video_face only (their embeddings feed the nightly VideoFaceRematch sweep) so
+  unrecognized video bystanders never inflate asset_face/face_search or the
+  recognition queue. Previously published rows that were not re-published are
   removed. Returns the number of published face rows.
   */
   private async publish(
     assetId: string,
     clusterGroupId: string,
+    fileCreatedAt: Date,
     identities: VideoFaceIdentity[],
     idMap: Map<string, string>,
     previousPublished: string[],
@@ -491,8 +652,8 @@ export class VideoFaceService {
       return 0;
     }
 
-    // match each representative against existing persons
-    const byPerson = new Map<string | null, VideoFaceIdentity[]>();
+    // match each representative against existing persons only
+    const byPerson = new Map<string, VideoFaceIdentity[]>();
     const personOf = new Map<VideoFaceIdentity, string | null>();
     for (const identity of publishable) {
       let personGroupId: string | null;
@@ -503,40 +664,37 @@ export class VideoFaceService {
           maxDistance: machineLearning.facialRecognition.maxDistance,
           numResults: 1,
           hasPerson: true,
+          minBirthDate: fileCreatedAt,
         });
         personGroupId = match?.personGroupId ?? null;
       } catch {
         personGroupId = null;
       }
       personOf.set(identity, personGroupId);
-      byPerson.set(personGroupId, [...(byPerson.get(personGroupId) ?? []), identity]);
+      if (personGroupId) {
+        byPerson.set(personGroupId, [...(byPerson.get(personGroupId) ?? []), identity]);
+      }
     }
 
     const chosen: VideoFaceIdentity[] = [];
-    for (const [personGroupId, group] of byPerson) {
-      if (personGroupId === null) {
-        chosen.push(...group);
-      } else {
-        let best = group[0];
-        for (const identity of group) {
-          if (identity.bestSizePx * identity.bestScore > best.bestSizePx * best.bestScore) {
-            best = identity;
-          }
+    for (const group of byPerson.values()) {
+      let best = group[0];
+      for (const identity of group) {
+        if (identity.bestSizePx * identity.bestScore > best.bestSizePx * best.bestScore) {
+          best = identity;
         }
-        chosen.push(best);
       }
+      chosen.push(best);
     }
 
     const facesToAdd: Parameters<typeof this.personRepository.refreshFaces>[0] = [];
     const embeddings: Parameters<typeof this.personRepository.refreshFaces>[2] = [];
     const faceIdByVideoFaceId = new Map<string, string>();
-    const unmatched: VideoFaceIdentity[] = [];
     for (const identity of chosen) {
       const faceId = this.cryptoRepository.randomUUID();
       const best = identity.sightings.find((s) => s.timeMs === identity.bestFrameMs) ?? identity.sightings[0];
-      // persons matched at publish time are assigned inline — the recognition
-      // queue can hold a six-figure backlog, so published faces must not wait
-      // on it for a name
+      // persons matched at publish time are assigned inline — no recognition
+      // queue involvement for video faces at all
       const personGroupId = personOf.get(identity) ?? null;
       facesToAdd.push({
         id: faceId,
@@ -551,9 +709,6 @@ export class VideoFaceService {
         personGroupId: personGroupId ?? undefined,
       });
       embeddings.push({ faceId, embedding: toPgVector(identity.bestEmbedding) });
-      if (!personGroupId) {
-        unmatched.push(identity);
-      }
       const videoFaceId = idMap.get(identity.identityKey);
       if (videoFaceId) {
         faceIdByVideoFaceId.set(videoFaceId, faceId);
@@ -571,18 +726,6 @@ export class VideoFaceService {
       await this.videoFaceRepository.linkAssetFace(videoFaceId, faceId);
     }
 
-    if (unmatched.length > 0) {
-      const faceIds = unmatched.map((identity) => faceIdByVideoFaceId.get(idMap.get(identity.identityKey)!)!);
-      try {
-        await this.jobRepository.queueAll(
-          faceIds.filter(Boolean).map((id) => ({ name: JobName.FacialRecognition, data: { id } }) as const),
-        );
-      } catch (error) {
-        // CLI context: no Bull workers are registered; recognition picks the
-        // new faces up on its next queue-all pass
-        this.logger.warn(`Could not queue facial recognition (${unmatched.length} faces): ${error}`);
-      }
-    }
     return facesToAdd.length;
   }
 }

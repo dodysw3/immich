@@ -110,6 +110,8 @@ export interface GetAllFacesOptions {
   assetId?: string;
   sourceType?: SourceType;
   clusterGroupId?: string;
+  // nightly age-tier cutoff; uses asset_face_updatedAt_notDeleted_isVisible_idx
+  updatedAfter?: Date;
 }
 
 export type UnassignFacesOptions = DeleteFacesOptions & { clusterGroupId?: string };
@@ -493,6 +495,7 @@ export class PersonRepository {
       .$if(options.personGroupId === null, (qb) => qb.where('asset_face.personGroupId', 'is', null))
       .$if(!!options.personGroupId, (qb) => qb.where('asset_face.personGroupId', '=', options.personGroupId!))
       .$if(!!options.sourceType, (qb) => qb.where('asset_face.sourceType', '=', options.sourceType!))
+      .$if(!!options.updatedAfter, (qb) => qb.where('asset_face.updatedAt', '>=', options.updatedAfter!))
       .$if(!!options.assetId, (qb) => qb.where('asset_face.assetId', '=', options.assetId!))
       .$if(!!options.clusterGroupId, (qb) =>
         qb

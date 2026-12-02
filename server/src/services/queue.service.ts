@@ -105,9 +105,11 @@ export class QueueService extends BaseService {
             ? this.configRepository.getEnv().aiImageInterpretation.publicConcurrency
             : queueName === QueueName.VideoCaptioning
               ? this.configRepository.getEnv().aiVideoCaptioning.concurrency
-              : queueName === QueueName.VideoTranscription
-                ? this.configRepository.getEnv().aiVideoTranscription.concurrency
-                : queueName === QueueName.TranscriptIndexSync
+        : queueName === QueueName.VideoTranscription
+          ? this.configRepository.getEnv().aiVideoTranscription.concurrency
+          : queueName === QueueName.VideoFaceScan
+            ? this.configRepository.getEnv().videoFaceScan.concurrency
+            : queueName === QueueName.TranscriptIndexSync
                   ? 2
                   : this.isConcurrentQueue(queueName)
                     ? config.job[queueName].concurrency
@@ -336,7 +338,10 @@ export class QueueService extends BaseService {
     }
 
     if (config.nightlyTasks.clusterNewFaces) {
-      jobs.push({ name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } });
+      jobs.push(
+        { name: JobName.FacialRecognitionQueueAll, data: { force: false, nightly: true } },
+        { name: JobName.VideoFaceRematch, data: { nightly: true } },
+      );
     }
 
     await this.jobRepository.queueAll(jobs);

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { type Insertable, type Kysely } from 'kysely';
+import { sql, type Insertable, type Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { AssetVisibility } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { VideoFaceSightingTable } from 'src/schema/tables/video-face.table.js';
 
@@ -367,6 +368,7 @@ export class VideoFaceRepository {
         'asset.visibility',
         'asset.ownerId',
         'asset.originalPath',
+        'asset.fileCreatedAt',
         'user.clusterGroupId as clusterGroupId',
       ])
       .where('asset.id', '=', id)
@@ -382,6 +384,70 @@ export class VideoFaceRepository {
       .where('assetFaceId', 'is not', null)
       .execute();
     return rows.map((r) => r.assetFaceId!).filter(Boolean);
+  }
+
+  /**
+  Stream unlinked non-flagged video faces eligible for known-person re-matching,
+  ordered by asset and best exemplar quality descending so the best representative
+  wins when multiple identities in one video match the same person.
+  */
+  streamUnlinkedFaces(updatedAfter?: Date) {
+    return this.db
+      .selectFrom('video_face')
+      .innerJoin('asset', 'asset.id', 'video_face.assetId')
+      .innerJoin('user', 'user.id', 'asset.ownerId')
+      .select([
+        'video_face.id',
+        'video_face.assetId',
+        'video_face.bestFrameMs',
+        'video_face.bestScore',
+        'video_face.bestSizePx',
+        'video_face.embedding',
+        'asset.fileCreatedAt',
+        'user.clusterGroupId as clusterGroupId',
+      ])
+      .where('video_face.assetFaceId', 'is', null)
+      .where('video_face.flagged', '=', false)
+      .where('asset.deletedAt', 'is', null)
+      .where('asset.visibility', '!=', AssetVisibility.Hidden)
+      .$if(!!updatedAfter, (qb) => qb.where('video_face.updatedAt', '>=', updatedAfter!))
+      .orderBy('video_face.assetId', 'asc')
+      .orderBy(sql`("video_face"."bestSizePx" * "video_face"."bestScore")`, 'desc')
+      .stream();
+  }
+
+  /** Person groups already linked to published video_face rows for this asset. */
+  async getMatchedPersonGroupsForAsset(assetId: string): Promise<Set<string>> {
+    const rows = await this.db
+      .selectFrom('video_face')
+      .innerJoin('asset_face', 'asset_face.id', 'video_face.assetFaceId')
+      .select('asset_face.personGroupId')
+      .where('video_face.assetId', '=', assetId)
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.personGroupId', 'is not', null)
+      .execute();
+    return new Set(rows.map((r) => r.personGroupId!).filter(Boolean));
+  }
+
+  /** Sighting bounding box at bestFrameMs (or earliest sighting fallback) for publishing a matched face. */
+  async getBestSighting(videoFaceId: string, bestFrameMs: number) {
+    const exact = await this.db
+      .selectFrom('video_face_sighting')
+      .select(['timeMs', 'x1', 'y1', 'x2', 'y2', 'imageWidth', 'imageHeight'])
+      .where('videoFaceId', '=', videoFaceId)
+      .where('timeMs', '=', bestFrameMs)
+      .limit(1)
+      .executeTakeFirst();
+    if (exact) {
+      return exact;
+    }
+    return await this.db
+      .selectFrom('video_face_sighting')
+      .select(['timeMs', 'x1', 'y1', 'x2', 'y2', 'imageWidth', 'imageHeight'])
+      .where('videoFaceId', '=', videoFaceId)
+      .orderBy('timeMs', 'asc')
+      .limit(1)
+      .executeTakeFirst();
   }
 }
 
