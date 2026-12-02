@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { AiVideoTranscriptionDocument, AiVideoTranscriptionRun } from 'src/dtos/ai-video-transcription.dto.js';
 import { AssetType, JobName, JobStatus } from 'src/enum.js';
@@ -288,6 +289,8 @@ describe(AiVideoTranscriptionService.name, () => {
       assetId,
       runKey,
       expect.objectContaining({ code: 'media_error' }),
+      expect.any(Date),
+      expect.objectContaining({ model: config.model, trigger: 'upload' }),
     );
   });
 
@@ -346,6 +349,8 @@ describe(AiVideoTranscriptionService.name, () => {
       assetId,
       runKey,
       expect.objectContaining({ code: 'media_error' }),
+      expect.any(Date),
+      expect.objectContaining({ model: config.model, trigger: 'auto-interpret' }),
     );
     expect(dependencies.client.transcribe).not.toHaveBeenCalled();
   });
@@ -361,6 +366,79 @@ describe(AiVideoTranscriptionService.name, () => {
       assetId,
       expect.any(String),
       expect.objectContaining({ code: 'media_error', message: expect.stringContaining('unreadable file') }),
+      expect.any(Date),
+      expect.objectContaining({ model: config.model, trigger: 'auto-interpret' }),
+    );
+  });
+
+  it('marks corrupt on-disk probe failures and zero-duration videos as permanent while leaving missing-path races retryable', async () => {
+    // Missing file on disk (e.g., upload racing with storage migration) -> permanent: false
+    const missing = makeService();
+    missing.dependencies.mediaRepository.probe.mockRejectedValue(new Error('ffprobe exited with code 1'));
+    await expect(missing.service.handleTranscribeVideo({ id: assetId, trigger: 'upload' })).rejects.toMatchObject({
+      code: 'media_error',
+      permanent: false,
+    });
+
+    // Existing file on disk that fails ffprobe (corrupt media) -> permanent: true
+    const corrupt = makeService();
+    corrupt.dependencies.assetRepository.getByIds.mockResolvedValue([
+      { id: assetId, type: AssetType.Video, originalPath: fileURLToPath(import.meta.url) },
+    ]);
+    corrupt.dependencies.mediaRepository.probe.mockRejectedValue(new Error('moov atom not found'));
+    await expect(corrupt.service.handleTranscribeVideo({ id: assetId, trigger: 'reconcile' })).rejects.toMatchObject({
+      code: 'media_error',
+      permanent: true,
+    });
+
+    // Zero / unmeasurable duration -> permanent: true
+    const zeroDur = makeService({ probe: { format: { duration: 0 }, audioStreams: [] } });
+    await expect(zeroDur.service.handleTranscribeVideo({ id: assetId, trigger: 'reconcile' })).rejects.toMatchObject({
+      code: 'invalid_output',
+      permanent: true,
+    });
+  });
+
+  it('completes chunks with zero PCM samples without calling isolation or transcription sidecars', async () => {
+    // 44-byte RIFF/WAVE header with a 0-byte data chunk (ffmpeg past stream end).
+    const emptyWav = Buffer.alloc(44);
+    emptyWav.write('RIFF', 0, 'ascii');
+    emptyWav.writeUInt32LE(36, 4);
+    emptyWav.write('WAVEfmt ', 8, 'ascii');
+    emptyWav.writeUInt32LE(16, 16);
+    emptyWav.writeUInt16LE(1, 20);
+    emptyWav.writeUInt16LE(1, 22);
+    emptyWav.writeUInt32LE(16_000, 24);
+    emptyWav.writeUInt32LE(32_000, 28);
+    emptyWav.writeUInt16LE(2, 32);
+    emptyWav.writeUInt16LE(16, 34);
+    emptyWav.write('data', 36, 'ascii');
+    emptyWav.writeUInt32LE(0, 40);
+
+    const { service, dependencies } = makeService();
+    dependencies.mediaRepository.extractVideoAudioChunk.mockImplementation(
+      (_input: string, outputDir: string, window: { startSec: number }) => {
+        const path = join(outputDir, `empty-chunk-${window.startSec}.wav`);
+        writeFileSync(path, emptyWav);
+        return Promise.resolve(path);
+      },
+    );
+
+    await service.handleTranscribeVideo({ id: assetId, trigger: 'reconcile' });
+
+    expect(dependencies.client.transcribe).not.toHaveBeenCalled();
+    expect(dependencies.transcriptionRepository.completeChunk).toHaveBeenCalledWith(
+      assetId,
+      runKey,
+      0,
+      [],
+      { startMs: 0, endMs: 120_000 },
+      {},
+    );
+    expect(dependencies.transcriptionRepository.complete).toHaveBeenCalledWith(
+      assetId,
+      runKey,
+      expect.objectContaining({ noSpeech: true }),
     );
   });
 
@@ -383,6 +461,8 @@ describe(AiVideoTranscriptionService.name, () => {
       assetId,
       runKey,
       expect.objectContaining({ code: 'network_error' }),
+      expect.any(Date),
+      expect.objectContaining({ model: config.model, trigger: 'auto-interpret' }),
     );
   });
 

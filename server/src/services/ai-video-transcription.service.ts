@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OnEvent, OnJob } from 'src/decorators.js';
@@ -50,6 +50,7 @@ import {
   createVideoTranscriptionRunKey,
   evaluatePrimaryIsolationGate,
   evaluateVoiceIsolationGate,
+  isEmptyWav,
   isRunActive,
   type VoiceIsolationGateReason,
 } from 'src/utils/ai-video-transcription.js';
@@ -583,18 +584,27 @@ export class AiVideoTranscriptionService {
     const startedAt = new Date();
     const tempDir = await mkdtemp(join(tmpdir(), 'immich-video-transcribe-'));
     try {
-      // Probe failures before the claim are recorded by the catch below when a
-      // run row already exists; otherwise they surface to the caller (queue
-      // job) as a retryable error without any document state.
+      // Probe failures before the claim are persisted via fail() upsert below so
+      // terminal media failures stop re-enqueuing on every reconcile sweep.
       let probe;
       try {
         probe = await this.mediaRepository.probe(originalPath);
       } catch (error) {
-        throw new AiVideoTranscriptionClientError('media_error', `probe failed: ${error}`);
+        // Distinguish a genuinely corrupt file on disk (permanent: skip BullMQ
+        // retries) from a missing path (e.g., an upload racing with storage-
+        // template migration moving /upload -> /library, which succeeds on retry).
+        const fileExists = await access(originalPath)
+          .then(() => true)
+          .catch(() => false);
+        throw new AiVideoTranscriptionClientError('media_error', `probe failed: ${error}`, {
+          permanent: fileExists,
+        });
       }
       const durationMs = Math.round((probe.format.duration || 0) * 1000);
       if (durationMs <= 0) {
-        throw new AiVideoTranscriptionClientError('invalid_output', `asset ${assetId} has no measurable duration`);
+        throw new AiVideoTranscriptionClientError('invalid_output', `asset ${assetId} has no measurable duration`, {
+          permanent: true,
+        });
       }
 
       const claim = await this.transcriptionRepository.claim(
@@ -703,19 +713,27 @@ export class AiVideoTranscriptionService {
             ...(voiceIsolation && { sampleRate: 48_000 }),
           });
           const extracted = await readFile(chunkPath);
-          await yieldToLive();
-          let audio: Buffer = extracted;
-          if (voiceIsolation) {
-            const isolated = await this.client.isolateVoice(extracted, {
-              outputSampleRate: 16_000,
-              ...stageOptions,
-            });
-            audio = isolated.audio;
-            isolatorModel ??= isolated.model;
+          if (isEmptyWav(extracted)) {
+            response = {
+              noSpeech: true,
+              segments: [],
+              diagnostics: { segmentCount: 0, speechRatio: 0 },
+            };
+          } else {
             await yieldToLive();
+            let audio: Buffer = extracted;
+            if (voiceIsolation) {
+              const isolated = await this.client.isolateVoice(extracted, {
+                outputSampleRate: 16_000,
+                ...stageOptions,
+              });
+              audio = isolated.audio;
+              isolatorModel ??= isolated.model;
+              await yieldToLive();
+            }
+            response = await this.client.transcribe(audio, { language: config.language || undefined, ...stageOptions });
+            asrModel ??= response.model;
           }
-          response = await this.client.transcribe(audio, { language: config.language || undefined, ...stageOptions });
-          asrModel ??= response.model;
         } catch (error) {
           if (error instanceof TranscriptionDeferred) {
             throw error;
@@ -826,7 +844,19 @@ export class AiVideoTranscriptionService {
       this.logger.warn(
         `Video transcription failed for asset ${assetId}: ${transcriptionError.code} — ${transcriptionError.message}`,
       );
-      await this.transcriptionRepository.fail(assetId, runKey, transcriptionError);
+      await this.transcriptionRepository.fail(assetId, runKey, transcriptionError, new Date(), {
+        model: config.model,
+        promptVersion: AI_VIDEO_TRANSCRIPTION_PROMPT_VERSION,
+        config: { language: config.language, ...(voiceIsolation && { voiceIsolation }) },
+        trigger,
+        producer: {
+          service: AI_VIDEO_TRANSCRIPTION_SERVICE,
+          ...this.producerIdentity(config, options.primaryIsolation),
+          ...(voiceIsolation && { voiceIsolation }),
+        },
+        startedAt,
+        ownerId: lease.ownerId,
+      });
       if (voiceIsolation) {
         this.telemetryRepository.jobs.recordCounter(VOICE_ISOLATION_RUN_METRIC, 1, { outcome: 'failed' });
       }

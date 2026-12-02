@@ -8,6 +8,10 @@ export class TranscriptionDeferred extends Error {
   }
 }
 
+/** True when a transcription failure is deterministic and must not consume BullMQ retries. */
+export const isPermanentTranscriptionError = (error: unknown): error is Error & { permanent: true } =>
+  error instanceof Error && 'permanent' in error && (error as { permanent?: unknown }).permanent === true;
+
 /** Yield to a runnable upload promptly; spread pressure retries with capped jitter. */
 export const transcriptionDeferralDelay = (
   reason: TranscriptionDeferred['reason'],

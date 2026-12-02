@@ -428,4 +428,60 @@ describe(AiVideoTranscriptionRepository.name, () => {
     expect(document).toEqual(legacyDocument);
     expect(document!.runs[legacyKey].producer).toBeUndefined();
   });
+
+  it('upserts a durable failed run row on pre-claim failure without overwriting completed or live-leased runs', async () => {
+    const { repository, getCurrent } = makeRepository();
+    const t1 = at('2026-12-01T10:00:00.000Z');
+    const failIdentity = {
+      model: claimIdentity.model,
+      promptVersion: claimIdentity.promptVersion,
+      config: claimIdentity.config,
+      trigger: 'reconcile' as const,
+      producer: claimIdentity.producer,
+      startedAt: t1,
+      ownerId: 'worker-a',
+    };
+
+    await repository.fail('asset-1', runKey, { code: 'media_error', message: 'moov atom not found' }, t1, failIdentity);
+    const first = getCurrent()!;
+    expect(AiVideoTranscriptionDocumentSchema.parse(first)).toEqual(first);
+    expect(first.runs[runKey]).toMatchObject({
+      status: 'failed',
+      finishedAt: t1.toISOString(),
+      error: { code: 'media_error', message: 'moov atom not found' },
+      segments: [],
+    });
+
+    // A later retry failure refreshes finishedAt and error.
+    const t2 = at('2026-12-02T10:00:00.000Z');
+    await repository.fail('asset-1', runKey, { code: 'endpoint_error', message: '500' }, t2, {
+      ...failIdentity,
+      startedAt: t2,
+    });
+    expect(getCurrent()!.runs[runKey].finishedAt).toBe(t2.toISOString());
+    expect(getCurrent()!.runs[runKey].error?.code).toBe('endpoint_error');
+
+    // Does not clobber another worker's live lease.
+    await repository.claim('asset-1', claimIdentity, { ownerId: 'worker-b', leaseMs: 60_000 }, t2);
+    await repository.fail(
+      'asset-1',
+      runKey,
+      { code: 'media_error', message: 'stale' },
+      at('2026-12-02T10:00:10.000Z'),
+      failIdentity,
+    );
+    expect(getCurrent()!.runs[runKey].status).toBe('running');
+    expect(getCurrent()!.runs[runKey].lease?.ownerId).toBe('worker-b');
+
+    // Never overwrites a completed run.
+    await repository.complete('asset-1', runKey, { noAudio: true }, at('2026-12-02T10:00:20.000Z'));
+    await repository.fail(
+      'asset-1',
+      runKey,
+      { code: 'media_error', message: 'late' },
+      at('2026-12-02T10:00:30.000Z'),
+      failIdentity,
+    );
+    expect(getCurrent()!.runs[runKey].status).toBe('completed');
+  });
 });

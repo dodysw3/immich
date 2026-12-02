@@ -1,7 +1,7 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
-import { DelayedError, JobsOptions, Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, JobsOptions, Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { Redis } from 'ioredis';
 import { setTimeout } from 'node:timers/promises';
 import { JOBS_CLEAN_BATCH_SIZE } from 'src/constants.js';
@@ -22,6 +22,7 @@ import { ImmichStartupError, getKeyByValue, getMethodNames } from 'src/utils/mis
 import {
   LIVE_VIDEO_TRANSCRIPTION_PRIORITY,
   TranscriptionDeferred,
+  isPermanentTranscriptionError,
   transcriptionDeferralDelay,
 } from 'src/utils/transcription-admission.js';
 
@@ -132,6 +133,9 @@ export class JobRepository {
     try {
       await this.eventRepository.emit('JobRun', queueName, job as JobItem);
     } catch (error) {
+      if (job.name === JobName.AssetTranscribeVideo && isPermanentTranscriptionError(error)) {
+        throw new UnrecoverableError(error.message);
+      }
       if (job.name !== JobName.AssetTranscribeVideo || !(error instanceof TranscriptionDeferred) || !token) {
         throw error;
       }
@@ -498,10 +502,15 @@ export class JobRepository {
       case JobName.AssetTranscribeVideo: {
         // One job per asset (jobId dedup). Sidecar outages retry with backoff;
         // chunked progress makes every retry resume instead of restarting.
+        // Failed jobs are dropped rather than retained: durable failure state
+        // (and the 24h retry cooldown / terminal media-error gate) lives in
+        // asset_metadata, whereas a retained failed job with jobId = assetId
+        // permanently swallows every later queue() call for that asset.
         return {
           jobId: item.data.id,
           priority: item.data.priority,
           attempts: 3,
+          removeOnFail: true,
           backoff: { type: 'exponential', delay: 10_000 },
         };
       }

@@ -17,11 +17,30 @@ import {
   createTranscriptionRevision,
   createVideoTranscriptionRunKey,
   evaluateVoiceIsolationGate,
+  isEmptyWav,
   isRunActive,
   isTranscriptionSegmentAudible,
   mergeCoverageIntervals,
   selectEffectiveCompletedRun,
 } from 'src/utils/ai-video-transcription.js';
+
+const makeWav = (dataBytes: number, withListChunk = false) => {
+  const listChunk = withListChunk
+    ? Buffer.concat([Buffer.from('LIST', 'ascii'), Buffer.from([8, 0, 0, 0]), Buffer.from('INFOISFT', 'ascii')])
+    : Buffer.alloc(0);
+  const fmtChunk = Buffer.alloc(24);
+  fmtChunk.write('fmt ', 0, 'ascii');
+  fmtChunk.writeUInt32LE(16, 4);
+  const dataHeader = Buffer.alloc(8);
+  dataHeader.write('data', 0, 'ascii');
+  dataHeader.writeUInt32LE(dataBytes, 4);
+  const body = Buffer.concat([fmtChunk, listChunk, dataHeader, Buffer.alloc(dataBytes)]);
+  const riff = Buffer.alloc(12);
+  riff.write('RIFF', 0, 'ascii');
+  riff.writeUInt32LE(4 + body.length, 4);
+  riff.write('WAVE', 8, 'ascii');
+  return Buffer.concat([riff, body]);
+};
 
 const segment = (startMs: number, endMs: number, text: string) => ({ startMs, endMs, text });
 
@@ -477,6 +496,19 @@ describe('ai-video-transcription utils', () => {
     it('treats a running run without a lease as abandoned (reclaimable)', () => {
       expect(isRunActive(base, now)).toBe(false);
       expect(isRunActive({ ...base, status: 'failed', error: { code: 'timeout', message: 'x' } }, now)).toBe(false);
+    });
+  });
+
+  describe('isEmptyWav', () => {
+    it('detects zero-sample WAV files with or without LIST metadata chunks', () => {
+      expect(isEmptyWav(makeWav(0, false))).toBe(true);
+      expect(isEmptyWav(makeWav(0, true))).toBe(true);
+    });
+
+    it('returns false for non-empty WAVs and non-WAV or stub buffers', () => {
+      expect(isEmptyWav(makeWav(32, false))).toBe(false);
+      expect(isEmptyWav(Buffer.from('RIFF....WAVEfmt '))).toBe(false);
+      expect(isEmptyWav(Buffer.from('not a wav'))).toBe(false);
     });
   });
 

@@ -35,6 +35,9 @@ const normalizeModelId = (model: string | null | undefined): string | undefined 
 };
 
 export class AiVideoTranscriptionClientError extends Error {
+  /** True when retrying the same input cannot succeed (e.g., corrupt file on disk, zero duration). */
+  readonly permanent: boolean;
+
   constructor(
     readonly code:
       | 'timeout'
@@ -46,9 +49,11 @@ export class AiVideoTranscriptionClientError extends Error {
       | 'feature_disabled'
       | 'media_error',
     message: string,
+    options?: { permanent?: boolean },
   ) {
     super(message);
     this.name = AiVideoTranscriptionClientError.name;
+    this.permanent = options?.permanent === true;
   }
 }
 

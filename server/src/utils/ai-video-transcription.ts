@@ -454,3 +454,29 @@ export const assessLegacyTranscriptionRun = (run: AiVideoTranscriptionRun): Lega
   }
   return { verdict: 'reuse', reason: 'full-coverage' };
 };
+
+/**
+True when `buffer` is a valid RIFF/WAVE payload whose PCM `data` chunk has zero
+bytes (e.g., ffmpeg seeking past the real audio stream end on a video whose
+container header declares a longer duration). Stub or non-WAV buffers return
+false so callers fall through to the sidecar.
+*/
+export const isEmptyWav = (buffer: Buffer): boolean => {
+  if (
+    buffer.length < 12 ||
+    buffer.subarray(0, 4).toString('ascii') !== 'RIFF' ||
+    buffer.subarray(8, 12).toString('ascii') !== 'WAVE'
+  ) {
+    return false;
+  }
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.subarray(offset, offset + 4).toString('ascii');
+    const size = buffer.readUInt32LE(offset + 4);
+    if (id === 'data') {
+      return size === 0;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  return false;
+};

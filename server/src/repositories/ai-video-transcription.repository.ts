@@ -363,17 +363,76 @@ export class AiVideoTranscriptionRepository {
     return next !== null;
   }
 
+  /**
+  Record a failed run. When `identity` is provided and no run row exists yet
+  (e.g., pre-claim probe or duration failures on corrupt media), inserts a
+  durable failed run row so reconciliation stops re-enqueuing terminal media
+  failures forever. Completed runs and another worker's live lease are never
+  overwritten; an existing failed run refreshes `finishedAt` and `error` so
+  cool-down tracking stays accurate on retries.
+  */
   async fail(
     assetId: string,
     runKey: string,
     error: AiVideoTranscriptionError,
     finishedAt = new Date(),
+    identity?: {
+      model: string;
+      promptVersion: string;
+      config: AiVideoTranscriptionRun['config'];
+      trigger: AiVideoTranscriptionTrigger;
+      producer?: AiVideoTranscriptionProducer;
+      startedAt?: Date;
+      ownerId?: string;
+    },
   ): Promise<void> {
-    await this.updateRun(assetId, runKey, (run) => {
-      if (run.status === 'completed' || run.status === 'failed') {
+    if (!identity) {
+      await this.updateRun(assetId, runKey, (run) => {
+        if (run.status === 'completed') {
+          return;
+        }
+        return { ...run, status: 'failed', finishedAt: finishedAt.toISOString(), error, lease: undefined };
+      });
+      return;
+    }
+
+    await this.db.transaction().execute(async (tx) => {
+      await this.lockFirstInsert(tx, assetId);
+      const existing = await this.getLocked(tx, assetId);
+      const document = existing ?? { schemaVersion: DOCUMENT_SCHEMA_VERSION, runs: {} };
+      const current = document.runs[runKey];
+      if (current?.status === 'completed') {
         return;
       }
-      return { ...run, status: 'failed', finishedAt: finishedAt.toISOString(), error, lease: undefined };
+      const ownedByOther =
+        current?.status === 'running' &&
+        current.lease !== undefined &&
+        identity.ownerId !== undefined &&
+        current.lease.ownerId !== identity.ownerId &&
+        Date.parse(current.lease.expiresAt) > finishedAt.getTime();
+      if (ownedByOther) {
+        return;
+      }
+
+      const nowIso = finishedAt.toISOString();
+      const startedIso = (identity.startedAt ?? finishedAt).toISOString();
+      document.runs[runKey] = current
+        ? { ...current, status: 'failed', finishedAt: nowIso, error, lease: undefined }
+        : {
+            model: identity.model,
+            promptVersion: identity.promptVersion,
+            status: 'failed',
+            trigger: identity.trigger,
+            requestedAt: startedIso,
+            startedAt: startedIso,
+            finishedAt: nowIso,
+            config: identity.config,
+            segments: [],
+            error,
+            ...(identity.producer && { producer: identity.producer }),
+          };
+      document.schemaVersion = DOCUMENT_SCHEMA_VERSION;
+      await this.save(tx, assetId, document);
     });
   }
 
