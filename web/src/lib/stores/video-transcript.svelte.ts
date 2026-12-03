@@ -1,114 +1,31 @@
+import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { CancellableTask } from '#lib/utils/cancellable-task.ts';
-import { getAssetMetadataByKey } from '@immich/sdk';
+import { getAssetTranscript, type VideoTranscriptSegmentResponseDto } from '@immich/sdk';
 
-const VIDEO_TRANSCRIPTS_KEY = 'video-transcripts-v1';
-
-export type VideoTranscriptSegment = {
-  startMs: number;
-  endMs: number;
-  text: string;
-};
-
-export type VideoTranscriptRun = {
-  model: string;
-  promptVersion: string;
-  status: 'queued' | 'running' | 'completed' | 'failed';
-  trigger: 'manual' | 'auto-interpret';
-  requestedAt: string;
-  startedAt?: string;
-  finishedAt?: string;
-  language?: string;
-  noAudio?: boolean;
-  truncated?: boolean;
-  segments: VideoTranscriptSegment[];
-  error?: { code: string; message: string };
-};
-
-type MetadataValue = { key: string; value: unknown } | undefined;
-
-/** Loose parsing: the metadata value is a JSONB record, not SDK-typed. */
-const parseRun = (value: unknown): VideoTranscriptRun | null => {
-  if (!value || typeof value !== 'object') {
-    return null;
-  }
-  const runs = (value as { runs?: unknown }).runs;
-  if (!runs || typeof runs !== 'object') {
-    return null;
-  }
-
-  let latest: VideoTranscriptRun | null = null;
-  for (const candidate of Object.values(runs as Record<string, unknown>)) {
-    if (!candidate || typeof candidate !== 'object') {
-      continue;
-    }
-    const run = candidate as Record<string, unknown>;
-    const status = run.status;
-    if (typeof status !== 'string' || !['queued', 'running', 'completed', 'failed'].includes(status)) {
-      continue;
-    }
-    const segments = Array.isArray(run.segments)
-      ? run.segments.filter(
-          (segment): segment is VideoTranscriptSegment =>
-            !!segment &&
-            typeof segment === 'object' &&
-            typeof (segment as VideoTranscriptSegment).startMs === 'number' &&
-            typeof (segment as VideoTranscriptSegment).endMs === 'number' &&
-            typeof (segment as VideoTranscriptSegment).text === 'string',
-        )
-      : [];
-
-    const parsed: VideoTranscriptRun = {
-      model: typeof run.model === 'string' ? run.model : '',
-      promptVersion: typeof run.promptVersion === 'string' ? run.promptVersion : '',
-      status: status as VideoTranscriptRun['status'],
-      trigger: run.trigger === 'manual' ? 'manual' : 'auto-interpret',
-      requestedAt: typeof run.requestedAt === 'string' ? run.requestedAt : '',
-      startedAt: typeof run.startedAt === 'string' ? run.startedAt : undefined,
-      finishedAt: typeof run.finishedAt === 'string' ? run.finishedAt : undefined,
-      language: typeof run.language === 'string' ? run.language : undefined,
-      noAudio: run.noAudio === true,
-      truncated: run.truncated === true,
-      segments,
-      error:
-        run.error && typeof run.error === 'object'
-          ? {
-              code: String((run.error as Record<string, unknown>).code ?? 'unknown'),
-              message: String((run.error as Record<string, unknown>).message ?? ''),
-            }
-          : undefined,
-    };
-    if (!latest || parsed.requestedAt > latest.requestedAt) {
-      latest = parsed;
-    }
-  }
-  return latest;
-};
+export type VideoTranscriptSegment = VideoTranscriptSegmentResponseDto;
 
 class VideoTranscriptManager {
-  #run = $state<VideoTranscriptRun | null>(null);
+  #language = $state<string | null>(null);
+  #segments = $state<VideoTranscriptSegment[]>([]);
   showOverlay = $state(true);
   #loader = new CancellableTask();
   #cleared = false;
 
-  get run() {
-    return this.#run;
+  get language() {
+    return this.#language;
   }
 
   get segments(): VideoTranscriptSegment[] {
-    return this.#run?.segments ?? [];
+    return this.#segments;
   }
 
   get hasTranscript() {
-    return this.segments.length > 0;
-  }
-
-  get status(): VideoTranscriptRun['status'] | null {
-    return this.#run?.status ?? null;
+    return this.#segments.length > 0;
   }
 
   /** Segment covering the given playback time, if any. */
   segmentAt(timeMs: number): VideoTranscriptSegment | undefined {
-    return this.segments.find((segment) => timeMs >= segment.startMs && timeMs < segment.endMs);
+    return this.#segments.find((segment) => timeMs >= segment.startMs && timeMs < segment.endMs);
   }
 
   async getAssetTranscripts(id: string) {
@@ -117,20 +34,22 @@ class VideoTranscriptManager {
       this.#cleared = false;
     }
     await this.#loader.execute(async () => {
-      let value: MetadataValue;
       try {
-        value = await getAssetMetadataByKey({ id, key: VIDEO_TRANSCRIPTS_KEY });
+        const transcript = await getAssetTranscript({ ...authManager.params, id });
+        this.#language = transcript.language ?? null;
+        this.#segments = transcript.segments;
       } catch {
         // No transcript for this asset — not an error for the UI.
-        value = undefined;
+        this.#language = null;
+        this.#segments = [];
       }
-      this.#run = value ? parseRun(value.value) : null;
     }, false);
   }
 
   clear() {
     this.#cleared = true;
-    this.#run = null;
+    this.#language = null;
+    this.#segments = [];
   }
 
   toggleOverlay() {

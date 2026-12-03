@@ -1560,6 +1560,20 @@ export type AvMetadataResponseDto = {
     audioStream?: (AudioStreamResponseDto) | null;
     videoStream?: (VideoStreamResponseDto) | null;
 };
+export type VideoTranscriptSegmentResponseDto = {
+    /** Segment end offset in milliseconds */
+    endMs: number;
+    /** Segment start offset in milliseconds */
+    startMs: number;
+    /** Transcribed speech text */
+    text: string;
+};
+export type VideoTranscriptResponseDto = {
+    /** Detected language code (ISO 639-1), if known */
+    language?: string | null;
+    /** Ordered speech transcript segments */
+    segments: VideoTranscriptSegmentResponseDto[];
+};
 export type CropParameters = {
     /** Height of the crop */
     height: number;
@@ -5650,15 +5664,28 @@ export function downloadAssetAnnotated({ id, layers }: {
 /**
  * Retrieve audio/video stream metadata
  */
-export function getAssetAvMetadata({ id, key, slug }: {
+export function getAssetAvMetadata({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AvMetadataResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/av-metadata`, {
+        ...opts
+    }));
+}
+/**
+ * Retrieve video speech transcript
+ */
+export function getAssetTranscript({ id, key, slug }: {
     id: string;
     key?: string;
     slug?: string;
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
-        data: AvMetadataResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/av-metadata${QS.query(QS.explode({
+        data: VideoTranscriptResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/transcript${QS.query(QS.explode({
         key,
         slug
     }))}`, {
@@ -5796,18 +5823,13 @@ export function downloadAsset({ edited, id, key, slug }: {
 /**
  * Get rotation suggestion
  */
-export function getRotationSuggestion({ id, key, slug }: {
+export function getRotationSuggestion({ id }: {
     id: string;
-    key?: string;
-    slug?: string;
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: RotationSuggestionResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/rotation-suggestion${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
+    }>(`/assets/${encodeURIComponent(id)}/rotation-suggestion`, {
         ...opts
     }));
 }

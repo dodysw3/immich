@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { isUndefined, omitBy } from 'lodash-es';
 import { DateTime, Duration } from 'luxon';
+import { timingSafeEqual } from 'node:crypto';
 import { ASSET_VISIBILITY_DEPENDENT_PATHS } from 'src/constants.js';
 import type { AssetFile } from 'src/database.js';
 import { OnJob } from 'src/decorators.js';
+import { AiVideoTranscriptionDocumentSchema } from 'src/dtos/ai-video-transcription.dto.js';
 import { AssetResponseDto, SanitizedAssetResponseDto, mapAsset } from 'src/dtos/asset-response.dto.js';
 import {
   AssetBulkDeleteDto,
@@ -20,7 +22,7 @@ import {
   UpdateAssetDto,
   mapStats,
 } from 'src/dtos/asset.dto.js';
-import type { AuthDto } from 'src/dtos/auth.dto.js';
+import { isMetadataHidden, type AuthDto } from 'src/dtos/auth.dto.js';
 import { AvMetadataResponseDto } from 'src/dtos/av-metadata.dto.js';
 import {
   AssetEditAction,
@@ -29,6 +31,7 @@ import {
   type AssetEditActionItem,
 } from 'src/dtos/editing.dto.js';
 import { AssetOcrResponseDto } from 'src/dtos/ocr.dto.js';
+import { VideoTranscriptResponseDto } from 'src/dtos/video-transcript.dto.js';
 import {
   AssetFileType,
   AssetMetadataKey,
@@ -45,6 +48,7 @@ import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
 import { createAiInterpretationPublicRunKey } from 'src/utils/ai-image-interpretation.js';
+import { selectEffectiveCompletedRun } from 'src/utils/ai-video-transcription.js';
 import {
   getAssetFiles,
   getDimensions,
@@ -92,6 +96,54 @@ export class AssetService extends BaseService {
     await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
 
     return this.videoStreamRepository.getAvMetadata(id);
+  }
+
+  async getTranscript(
+    auth: AuthDto,
+    id: string,
+    sharedLinkAuthTokens: string[] = [],
+  ): Promise<VideoTranscriptResponseDto> {
+    if (auth.sharedLink?.password) {
+      const expectedToken = Buffer.from(
+        this.cryptoRepository.hashSha256(`${auth.sharedLink.id}-${auth.sharedLink.password}`).toString('base64'),
+        'utf8',
+      );
+      const hasValidToken = sharedLinkAuthTokens.some((token) => {
+        const candidate = Buffer.from(token, 'utf8');
+        return candidate.length === expectedToken.length && timingSafeEqual(candidate, expectedToken);
+      });
+      if (!hasValidToken) {
+        throw new UnauthorizedException('Password required');
+      }
+    }
+
+    await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
+
+    if (isMetadataHidden(auth)) {
+      return { language: null, segments: [] };
+    }
+
+    const item = await this.assetRepository.getMetadataByKey(id, AssetMetadataKey.VideoTranscriptsV1);
+    if (!item) {
+      return { language: null, segments: [] };
+    }
+
+    const parsed = AiVideoTranscriptionDocumentSchema.safeParse(item.value);
+    if (!parsed.success) {
+      return { language: null, segments: [] };
+    }
+
+    const run = selectEffectiveCompletedRun(parsed.data, {
+      voiceIsolationEnabled: this.configRepository.getEnv().aiVideoTranscription.voiceIsolationEnabled,
+    });
+    if (!run) {
+      return { language: null, segments: [] };
+    }
+
+    return {
+      language: run.language ?? null,
+      segments: run.segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
+    };
   }
 
   async update(auth: AuthDto, id: string, dto: UpdateAssetDto): Promise<AssetResponseDto> {

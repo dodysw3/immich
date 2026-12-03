@@ -2,21 +2,32 @@ import request from 'supertest';
 import { AssetController } from 'src/controllers/asset.controller.js';
 import { AssetMetadataKey } from 'src/enum.js';
 import { AssetService } from 'src/services/asset.service.js';
+import { OrientationSuggestionService } from 'src/services/orientation-suggestion.service.js';
 import { factory } from 'test/small.factory.js';
 import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
 describe(AssetController.name, () => {
   let ctx: ControllerContext;
   const service = mockBaseService(AssetService);
+  const orientationSuggestionService = {
+    listPending: vi.fn(),
+    getOrThrow: vi.fn(),
+    apply: vi.fn(),
+    dismiss: vi.fn(),
+  };
 
   beforeAll(async () => {
-    ctx = await controllerSetup(AssetController, [{ provide: AssetService, useValue: service }]);
+    ctx = await controllerSetup(AssetController, [
+      { provide: AssetService, useValue: service },
+      { provide: OrientationSuggestionService, useValue: orientationSuggestionService },
+    ]);
     return () => ctx.close();
   });
 
   beforeEach(() => {
     ctx.reset();
     service.resetAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('PUT /assets', () => {
@@ -296,7 +307,62 @@ describe(AssetController.name, () => {
     });
   });
 
+  describe('GET /assets/:id/av-metadata', () => {
+    it('should not allow shared link access', async () => {
+      const assetId = factory.uuid();
+      await request(ctx.getHttpServer()).get(`/assets/${assetId}/av-metadata`);
+      expect(ctx.authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ sharedLinkRoute: false }) }),
+      );
+    });
+  });
+
+  describe('GET /assets/:id/rotation-suggestion', () => {
+    it('should not allow shared link access', async () => {
+      const assetId = factory.uuid();
+      await request(ctx.getHttpServer()).get(`/assets/${assetId}/rotation-suggestion`);
+      expect(ctx.authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ sharedLinkRoute: false }) }),
+      );
+    });
+  });
+
+  describe('GET /assets/:id/transcript', () => {
+    it('should require a valid id', async () => {
+      const { status, body } = await request(ctx.getHttpServer()).get(`/assets/123/transcript`);
+      expect(status).toBe(400);
+      expect(body).toEqual(factory.responses.validationError([{ path: ['id'], message: 'Invalid UUID' }]));
+    });
+
+    it('should forward shared link token cookies to the service', async () => {
+      const assetId = factory.uuid();
+      service.getTranscript.mockResolvedValue({
+        language: 'en',
+        segments: [{ startMs: 0, endMs: 1200, text: 'hello' }],
+      });
+
+      const { status, body } = await request(ctx.getHttpServer())
+        .get(`/assets/${assetId}/transcript`)
+        .set('Cookie', ['immich_shared_link_token=tok1,tok2']);
+
+      expect(status).toBe(200);
+      expect(body).toEqual({ language: 'en', segments: [{ startMs: 0, endMs: 1200, text: 'hello' }] });
+      expect(service.getTranscript).toHaveBeenCalledWith(undefined, assetId, ['tok1', 'tok2']);
+      expect(ctx.authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ sharedLinkRoute: true }) }),
+      );
+    });
+  });
+
   describe('GET /assets/:id/metadata/:key', () => {
+    it('should not allow shared link access', async () => {
+      const assetId = factory.uuid();
+      await request(ctx.getHttpServer()).get(`/assets/${assetId}/metadata/video-transcripts-v1`);
+      expect(ctx.authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ sharedLinkRoute: false }) }),
+      );
+    });
+
     it('should require a valid id', async () => {
       const { status, body } = await request(ctx.getHttpServer()).get(`/assets/123/metadata/mobile-app`);
       expect(status).toBe(400);

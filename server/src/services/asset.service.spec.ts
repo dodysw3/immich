@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AssetJobName, AssetStatsResponseDto } from 'src/dtos/asset.dto.js';
 import { AssetEditAction } from 'src/dtos/editing.dto.js';
@@ -1186,6 +1186,139 @@ describe(AssetService.name, () => {
       await sut.editAsset(auth, asset.id, { edits: [{ action: AssetEditAction.Rotate, parameters: { angle: 90 } }] });
 
       expectResourceEvents(mocks, { userIds: [auth.user.id], changed: [Resource.asset(asset)] });
+    });
+  });
+
+  describe('getTranscript', () => {
+    const rawRunKey = 'a'.repeat(64);
+    const isolatedRunKey = 'b'.repeat(64);
+    const failedRunKey = 'c'.repeat(64);
+
+    const sampleDocument = {
+      schemaVersion: 2,
+      runs: {
+        [rawRunKey]: {
+          model: 'faster-whisper-large-v3',
+          promptVersion: 'video-transcription-0.2.0',
+          status: 'completed',
+          trigger: 'auto-interpret',
+          requestedAt: '2026-11-20T00:00:00.000Z',
+          finishedAt: '2026-11-20T00:00:10.000Z',
+          config: { language: '' },
+          language: 'id',
+          segments: [{ startMs: 100, endMs: 2500, text: 'Selamat pagi' }],
+          metrics: { durationMs: 950 },
+        },
+        [isolatedRunKey]: {
+          model: 'faster-whisper-large-v3',
+          promptVersion: 'video-transcription-0.2.0',
+          status: 'completed',
+          trigger: 'auto-interpret',
+          requestedAt: '2026-11-20T00:01:00.000Z',
+          finishedAt: '2026-11-20T00:01:10.000Z',
+          config: { language: '', voiceIsolation: 'inworld-voice-isolator-v1' },
+          producer: {
+            service: 'faster-whisper-sidecar',
+            model: 'faster-whisper-large-v3',
+            producerVersion: 'video-transcription-producer-1.0.0',
+            language: '',
+            coveragePolicy: 'chunked-full-duration-v1',
+            voiceIsolation: 'inworld-voice-isolator-v1',
+          },
+          voiceIsolation: { accepted: false },
+          language: 'en',
+          segments: [{ startMs: 100, endMs: 2500, text: 'Rejected hallucination' }],
+        },
+        [failedRunKey]: {
+          model: 'faster-whisper-large-v3',
+          promptVersion: 'video-transcription-0.2.0',
+          status: 'failed',
+          trigger: 'manual',
+          requestedAt: '2026-11-20T00:02:00.000Z',
+          config: { language: '' },
+          segments: [],
+          error: { code: 'endpoint_error', message: 'http://127.0.0.1:51908 internal error' },
+        },
+      },
+    };
+
+    it('should return only sanitized segments from the effective completed run for a shared link', async () => {
+      const asset = AssetFactory.create();
+      mocks.access.asset.checkSharedLinkAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getMetadataByKey.mockResolvedValue({
+        key: AssetMetadataKey.VideoTranscriptsV1,
+        value: sampleDocument,
+        updatedAt: new Date(),
+      });
+
+      const result = await sut.getTranscript(authStub.adminSharedLink, asset.id);
+
+      expect(result).toEqual({
+        language: 'id',
+        segments: [{ startMs: 100, endMs: 2500, text: 'Selamat pagi' }],
+      });
+      expect(Object.keys(result).sort()).toEqual(['language', 'segments']);
+      expect(mocks.asset.getMetadataByKey).toHaveBeenCalledWith(asset.id, AssetMetadataKey.VideoTranscriptsV1);
+    });
+
+    it('should hide transcript for shared link when showExif is false', async () => {
+      const asset = AssetFactory.create();
+      mocks.access.asset.checkSharedLinkAccess.mockResolvedValue(new Set([asset.id]));
+
+      const result = await sut.getTranscript(
+        { ...authStub.adminSharedLink, sharedLink: { ...authStub.adminSharedLink.sharedLink!, showExif: false } },
+        asset.id,
+      );
+
+      expect(result).toEqual({ language: null, segments: [] });
+      expect(mocks.asset.getMetadataByKey).not.toHaveBeenCalled();
+    });
+
+    it('should reject a shared link request for an asset outside the shared link', async () => {
+      const asset = AssetFactory.create();
+
+      await expect(sut.getTranscript(authStub.adminSharedLink, asset.id)).rejects.toBeInstanceOf(BadRequestException);
+      expect(mocks.asset.getMetadataByKey).not.toHaveBeenCalled();
+    });
+
+    it('should require a valid password cookie on a password-protected shared link', async () => {
+      const asset = AssetFactory.create();
+      const auth = AuthFactory.from().sharedLink({ password: 'secret-password' }).build();
+      mocks.crypto.hashSha256.mockReturnValue(Buffer.from('expected-digest'));
+
+      await expect(sut.getTranscript(auth, asset.id, [])).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(sut.getTranscript(auth, asset.id, ['wrong-token'])).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(mocks.access.asset.checkSharedLinkAccess).not.toHaveBeenCalled();
+      expect(mocks.asset.getMetadataByKey).not.toHaveBeenCalled();
+
+      const validToken = Buffer.from('expected-digest').toString('base64');
+      mocks.access.asset.checkSharedLinkAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getMetadataByKey.mockResolvedValue({
+        key: AssetMetadataKey.VideoTranscriptsV1,
+        value: sampleDocument,
+        updatedAt: new Date(),
+      });
+
+      const result = await sut.getTranscript(auth, asset.id, [validToken]);
+      expect(result).toEqual({
+        language: 'id',
+        segments: [{ startMs: 100, endMs: 2500, text: 'Selamat pagi' }],
+      });
+    });
+
+    it('should return empty segments when metadata is absent or invalid', async () => {
+      const asset = AssetFactory.create();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getMetadataByKey.mockResolvedValue(undefined);
+
+      await expect(sut.getTranscript(authStub.admin, asset.id)).resolves.toEqual({ language: null, segments: [] });
+
+      mocks.asset.getMetadataByKey.mockResolvedValue({
+        key: AssetMetadataKey.VideoTranscriptsV1,
+        value: { schemaVersion: 99, runs: 'corrupt' },
+        updatedAt: new Date(),
+      });
+      await expect(sut.getTranscript(authStub.admin, asset.id)).resolves.toEqual({ language: null, segments: [] });
     });
   });
 });

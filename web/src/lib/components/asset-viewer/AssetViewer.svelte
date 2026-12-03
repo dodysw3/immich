@@ -417,11 +417,15 @@
       await ocrManager.getAssetOcr(id);
       await faceManager.getAssetFaces(id);
     }
-    if (asset.type === AssetTypeEnum.Video && !sharedLink) {
-      await videoCaptionManager.getAssetCaptions(asset.id);
-      await videoTranscriptManager.getAssetTranscripts(asset.id);
-      await videoAudioEventsManager.getAssetAudioEvents(asset.id);
-      await videoFacesManager.getAssetVideoFaces(asset.id);
+    if (asset.type === AssetTypeEnum.Video) {
+      if (!sharedLink || sharedLink.showMetadata) {
+        await videoTranscriptManager.getAssetTranscripts(asset.id);
+      }
+      if (!sharedLink) {
+        await videoCaptionManager.getAssetCaptions(asset.id);
+        await videoAudioEventsManager.getAssetAudioEvents(asset.id);
+        await videoFacesManager.getAssetVideoFaces(asset.id);
+      }
     }
   };
 

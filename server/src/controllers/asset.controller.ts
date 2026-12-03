@@ -1,5 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { parseCookie } from 'cookie';
+import type { Request } from 'express';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
 import {
@@ -27,7 +42,8 @@ import {
   RotationSuggestionListResponseDto,
   RotationSuggestionResponseDto,
 } from 'src/dtos/rotation-suggestion.dto.js';
-import { ApiTag, Permission, RouteKey } from 'src/enum.js';
+import { VideoTranscriptResponseDto } from 'src/dtos/video-transcript.dto.js';
+import { ApiTag, ImmichCookie, Permission, RouteKey } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { AssetService } from 'src/services/asset.service.js';
 import { OrientationSuggestionService } from 'src/services/orientation-suggestion.service.js';
@@ -55,7 +71,7 @@ export class AssetController {
   }
 
   @Get(':id/rotation-suggestion')
-  @Authenticated({ permission: Permission.AssetRead, sharedLink: true })
+  @Authenticated({ permission: Permission.AssetRead })
   @Endpoint({
     summary: 'Get rotation suggestion',
     description:
@@ -166,7 +182,7 @@ export class AssetController {
   }
 
   @Get(':id/av-metadata')
-  @Authenticated({ permission: Permission.AssetRead, sharedLink: true })
+  @Authenticated({ permission: Permission.AssetRead })
   @Endpoint({
     summary: 'Retrieve audio/video stream metadata',
     description: 'Retrieve the probed stream metadata (codec, bitrate, etc.) of a specific asset.',
@@ -174,6 +190,25 @@ export class AssetController {
   })
   getAssetAvMetadata(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<AvMetadataResponseDto> {
     return this.service.getAvMetadata(auth, id);
+  }
+
+  @Get(':id/transcript')
+  @Authenticated({ permission: Permission.AssetRead, sharedLink: true })
+  @Endpoint({
+    summary: 'Retrieve video speech transcript',
+    description: 'Retrieve sanitized speech transcript segments for the specified video asset.',
+    history: new HistoryBuilder().added('v3.5.0'),
+  })
+  getAssetTranscript(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Req() req: Request,
+  ): Promise<VideoTranscriptResponseDto> {
+    const rawTokens =
+      (req.cookies?.[ImmichCookie.SharedLinkToken] as string | undefined) ??
+      parseCookie(req.headers.cookie || '')[ImmichCookie.SharedLinkToken];
+    const authTokens = rawTokens ? rawTokens.split(',') : [];
+    return this.service.getTranscript(auth, id, authTokens);
   }
 
   @Put('copy')
