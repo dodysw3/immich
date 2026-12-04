@@ -48,6 +48,11 @@ import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
   where: '"deletedAt" IS NULL AND "isVisible" IS TRUE',
 })
 @Index({
+  name: 'asset_face_ownerId_updatedAt_matched_idx',
+  columns: ['ownerId', 'updatedAt'],
+  where: `"deletedAt" IS NULL AND "isVisible" IS TRUE AND "personGroupId" IS NOT NULL AND "assetDeletedAt" IS NULL AND "assetVisibility" IN ('archive', 'timeline')`,
+})
+@Index({
   name: 'asset_face_personGroupId_ownerId_assetId_timeline_idx',
   columns: ['personGroupId', 'ownerId', 'assetId'],
   where: `"deletedAt" IS NULL AND "isVisible" IS TRUE AND "assetVisibility" = 'timeline' AND "assetDeletedAt" IS NULL`,

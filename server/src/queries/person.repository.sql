@@ -1531,68 +1531,66 @@ where
 
 -- PersonRepository.getRecentlyMatched
 select
-  count(
-    distinct (recent."assetId", person."personGroupId")
-  ) as "count"
+  count(distinct (recent."assetId", recent."personId"))::int as "count"
 from
   (
     select
-      "assetId",
-      "personGroupId",
-      "updatedAt"
+      "asset_face"."assetId" as "assetId",
+      "person"."personGroupId" as "personId",
+      "person"."name" as "personName",
+      "asset_face"."updatedAt" as "updatedAt"
     from
       "asset_face"
+      inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+      and "person"."ownerId" = "asset_face"."ownerId"
     where
-      "asset_face"."deletedAt" is null
+      "asset_face"."ownerId" = $1
+      and "asset_face"."deletedAt" is null
       and "asset_face"."isVisible" is true
+      and "asset_face"."personGroupId" is not null
+      and "asset_face"."assetDeletedAt" is null
+      and "asset_face"."assetVisibility" in ('archive', 'timeline')
+      and "person"."ownerId" = $2
+      and "person"."isHidden" = $3
     order by
       "asset_face"."updatedAt" desc
     limit
-      $1
+      $4
   ) as "recent"
-  inner join "asset" on "asset"."id" = "recent"."assetId"
-  inner join "person" on "person"."personGroupId" = "recent"."personGroupId"
-  and "person"."ownerId" = "asset"."ownerId"
-where
-  "asset"."ownerId" = $2
-  and "asset"."visibility" in ('archive', 'timeline')
-  and "asset"."deletedAt" is null
-  and "person"."ownerId" = $3
-  and "person"."isHidden" = $4
 select
   "recent"."assetId" as "assetId",
-  "person"."personGroupId" as "personId",
-  "person"."name" as "personName",
+  "recent"."personId" as "personId",
+  "recent"."personName" as "personName",
   max(recent."updatedAt") as "recognizedAt"
 from
   (
     select
-      "assetId",
-      "personGroupId",
-      "updatedAt"
+      "asset_face"."assetId" as "assetId",
+      "person"."personGroupId" as "personId",
+      "person"."name" as "personName",
+      "asset_face"."updatedAt" as "updatedAt"
     from
       "asset_face"
+      inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+      and "person"."ownerId" = "asset_face"."ownerId"
     where
-      "asset_face"."deletedAt" is null
+      "asset_face"."ownerId" = $1
+      and "asset_face"."deletedAt" is null
       and "asset_face"."isVisible" is true
+      and "asset_face"."personGroupId" is not null
+      and "asset_face"."assetDeletedAt" is null
+      and "asset_face"."assetVisibility" in ('archive', 'timeline')
+      and "person"."ownerId" = $2
+      and "person"."isHidden" = $3
     order by
       "asset_face"."updatedAt" desc
     limit
-      $1
+      $4
   ) as "recent"
-  inner join "asset" on "asset"."id" = "recent"."assetId"
-  inner join "person" on "person"."personGroupId" = "recent"."personGroupId"
-  and "person"."ownerId" = "asset"."ownerId"
-where
-  "asset"."ownerId" = $2
-  and "asset"."visibility" in ('archive', 'timeline')
-  and "asset"."deletedAt" is null
-  and "person"."ownerId" = $3
-  and "person"."isHidden" = $4
 group by
   "recent"."assetId",
-  "person"."personGroupId",
-  "person"."name"
+  "recent"."personId",
+  "recent"."personName"
 order by
   max(recent."updatedAt") desc
 limit

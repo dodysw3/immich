@@ -1352,57 +1352,56 @@ export class PersonRepository {
     total: number;
   }> {
     const { limit, offset } = options;
-    // Faces come off the recency index newest-first and only the recent window
-    // is grouped, so latency does not scale with the full face count. In a
-    // descending scan a pair's first sighting is its max(updatedAt), so the
-    // windowed top pairs are the exact top pairs as long as the window holds
-    // more distinct pairs than the requested page.
+    // Faces come off the per-owner recency index newest-first with unmatched,
+    // hidden-person, deleted, and non-people-visibility faces already filtered
+    // out before the window cutoff. In a descending scan a pair's first
+    // sighting is its max(updatedAt), so the windowed top pairs are the exact
+    // top pairs as long as the window holds more distinct pairs than the
+    // requested page.
     const faceWindow = Math.min(Math.max((offset + limit) * 4, 500), 10_000);
 
     const recentFaces = () =>
       this.db
         .selectFrom('asset_face')
-        .select(['assetId', 'personGroupId', 'updatedAt'])
+        .innerJoin('person', (join) =>
+          join
+            .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+            .onRef('person.ownerId', '=', 'asset_face.ownerId'),
+        )
+        .select([
+          'asset_face.assetId as assetId',
+          'person.personGroupId as personId',
+          'person.name as personName',
+          'asset_face.updatedAt as updatedAt',
+        ])
+        .where('asset_face.ownerId', '=', ownerId)
         .where('asset_face.deletedAt', 'is', null)
         .where('asset_face.isVisible', 'is', true)
+        .where('asset_face.personGroupId', 'is not', null)
+        .where('asset_face.assetDeletedAt', 'is', null)
+        .where('asset_face.assetVisibility', 'in', PEOPLE_ASSET_VISIBILITIES)
+        .where('person.ownerId', '=', ownerId)
+        .where('person.isHidden', '=', false)
         .orderBy('asset_face.updatedAt', 'desc')
         .limit(faceWindow);
 
     const [countResult, items] = await Promise.all([
       this.db
         .selectFrom(recentFaces().as('recent'))
-        .innerJoin('asset', 'asset.id', 'recent.assetId')
-        .innerJoin('person', (join) =>
-          join.onRef('person.personGroupId', '=', 'recent.personGroupId').onRef('person.ownerId', '=', 'asset.ownerId'),
-        )
-        .where('asset.ownerId', '=', ownerId)
-        .where('asset.visibility', 'in', PEOPLE_ASSET_VISIBILITIES)
-        .where('asset.deletedAt', 'is', null)
-        .where('person.ownerId', '=', ownerId)
-        .where('person.isHidden', '=', false)
-        .select(sql<number>`count(distinct (recent."assetId", person."personGroupId"))`.as('count'))
+        .select(sql<number>`count(distinct (recent."assetId", recent."personId"))::int`.as('count'))
         .executeTakeFirst(),
       this.db
         .selectFrom(recentFaces().as('recent'))
-        .innerJoin('asset', 'asset.id', 'recent.assetId')
-        .innerJoin('person', (join) =>
-          join.onRef('person.personGroupId', '=', 'recent.personGroupId').onRef('person.ownerId', '=', 'asset.ownerId'),
-        )
-        .where('asset.ownerId', '=', ownerId)
-        .where('asset.visibility', 'in', PEOPLE_ASSET_VISIBILITIES)
-        .where('asset.deletedAt', 'is', null)
-        .where('person.ownerId', '=', ownerId)
-        .where('person.isHidden', '=', false)
-        .select(['recent.assetId as assetId', 'person.personGroupId as personId', 'person.name as personName'])
+        .select(['recent.assetId as assetId', 'recent.personId as personId', 'recent.personName as personName'])
         .select(sql<Date>`max(recent."updatedAt")`.as('recognizedAt'))
-        .groupBy(['recent.assetId', 'person.personGroupId', 'person.name'])
+        .groupBy(['recent.assetId', 'recent.personId', 'recent.personName'])
         .orderBy(sql`max(recent."updatedAt")`, 'desc')
         .limit(limit)
         .offset(offset)
         .execute(),
     ]);
 
-    return { items, total: (countResult?.count ?? 0) };
+    return { items, total: countResult?.count ?? 0 };
   }
 
   @GenerateSql({ params: [[DummyValue.UUID]] })

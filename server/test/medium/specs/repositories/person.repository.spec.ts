@@ -954,4 +954,142 @@ describe(PersonRepository.name, () => {
       await expect(listFor(sut, user.id, { withHidden: true })).resolves.toHaveLength(2);
     });
   });
+
+  describe('getRecentlyMatched', () => {
+    it('should return newest visible matched pairs and exclude hidden, unmatched, deleted, and non-people assets', async () => {
+      const { ctx, sut } = setup(await getKyselyDB());
+      const { user } = await ctx.newUser();
+      const { result: alice } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+      const { result: hidden } = await ctx.newPerson({ ownerId: user.id, name: 'Hidden', isHidden: true });
+
+      const { asset: timelineAsset } = await ctx.newAsset({ ownerId: user.id, visibility: AssetVisibility.Timeline });
+      const { asset: archiveAsset } = await ctx.newAsset({ ownerId: user.id, visibility: AssetVisibility.Archive });
+      const { asset: lockedAsset } = await ctx.newAsset({ ownerId: user.id, visibility: AssetVisibility.Locked });
+      const { asset: trashedAsset } = await ctx.newAsset({ ownerId: user.id, deletedAt: new Date() });
+
+      // Duplicate faces of Alice on timelineAsset collapse to one pair with max(updatedAt)
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: alice.personGroupId,
+        updatedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: alice.personGroupId,
+        updatedAt: new Date('2026-01-03T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: archiveAsset.id,
+        personGroupId: alice.personGroupId,
+        updatedAt: new Date('2026-01-02T00:00:00Z'),
+      });
+
+      // All of these must be excluded
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: hidden.personGroupId,
+        updatedAt: new Date('2026-01-04T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: null,
+        updatedAt: new Date('2026-01-05T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: alice.personGroupId,
+        isVisible: false,
+        updatedAt: new Date('2026-01-06T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: timelineAsset.id,
+        personGroupId: alice.personGroupId,
+        deletedAt: new Date(),
+        updatedAt: new Date('2026-01-07T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: lockedAsset.id,
+        personGroupId: alice.personGroupId,
+        updatedAt: new Date('2026-01-08T00:00:00Z'),
+      });
+      await ctx.newAssetFace({
+        assetId: trashedAsset.id,
+        personGroupId: alice.personGroupId,
+        updatedAt: new Date('2026-01-09T00:00:00Z'),
+      });
+
+      const result = await sut.getRecentlyMatched(user.id, { limit: 50, offset: 0 });
+      expect(result.total).toBe(2);
+      expect(result.items).toEqual([
+        {
+          assetId: timelineAsset.id,
+          personId: alice.personGroupId,
+          personName: 'Alice',
+          recognizedAt: new Date('2026-01-03T00:00:00Z'),
+        },
+        {
+          assetId: archiveAsset.id,
+          personId: alice.personGroupId,
+          personName: 'Alice',
+          recognizedAt: new Date('2026-01-02T00:00:00Z'),
+        },
+      ]);
+    });
+
+    it('should not be starved by newer faces from another user, unmatched faces, or hidden people', async () => {
+      const { ctx, sut } = setup(await getKyselyDB());
+      const [{ user: targetUser }, { user: otherUser }] = [await ctx.newUser(), await ctx.newUser()];
+      const { result: visiblePerson } = await ctx.newPerson({ ownerId: targetUser.id, name: 'Alice' });
+      const { result: hiddenPerson } = await ctx.newPerson({
+        ownerId: targetUser.id,
+        name: 'Hidden',
+        isHidden: true,
+      });
+      const { result: otherPerson } = await ctx.newPerson({ ownerId: otherUser.id, name: 'Other' });
+
+      const { asset: targetAsset } = await ctx.newAsset({ ownerId: targetUser.id });
+      await ctx.newAssetFace({
+        assetId: targetAsset.id,
+        personGroupId: visiblePerson.personGroupId,
+        updatedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      const { asset: otherAsset } = await ctx.newAsset({ ownerId: otherUser.id });
+      const { asset: noiseAsset } = await ctx.newAsset({ ownerId: targetUser.id });
+
+      // More than the 500-row minimum faceWindow in each starving category, all strictly newer
+      const newerAt = new Date('2026-02-01T00:00:00Z');
+      await ctx.database
+        .insertInto('asset_face')
+        .values([
+          ...Array.from({ length: 600 }, () => ({
+            assetId: otherAsset.id,
+            personGroupId: otherPerson.personGroupId,
+            updatedAt: newerAt,
+          })),
+          ...Array.from({ length: 600 }, () => ({
+            assetId: noiseAsset.id,
+            personGroupId: null,
+            updatedAt: newerAt,
+          })),
+          ...Array.from({ length: 600 }, () => ({
+            assetId: noiseAsset.id,
+            personGroupId: hiddenPerson.personGroupId,
+            updatedAt: newerAt,
+          })),
+        ])
+        .execute();
+
+      const result = await sut.getRecentlyMatched(targetUser.id, { limit: 100, offset: 0 });
+      expect(result.total).toBe(1);
+      expect(result.items).toEqual([
+        {
+          assetId: targetAsset.id,
+          personId: visiblePerson.personGroupId,
+          personName: 'Alice',
+          recognizedAt: new Date('2026-01-01T00:00:00Z'),
+        },
+      ]);
+    });
+  });
 });
