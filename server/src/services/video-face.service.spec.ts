@@ -1,7 +1,23 @@
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { AssetType, AssetVisibility, JobStatus, SystemMetadataKey } from 'src/enum.js';
 import { VideoFaceService } from 'src/services/video-face.service.js';
 import { makeStream } from 'test/utils.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const writePatternJpeg = async (filePath: string, sharpPattern: boolean) => {
+  const width = 160;
+  const height = 160;
+  const buf = Buffer.alloc(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      buf[y * width + x] = sharpPattern ? ((x + y) % 2 === 0 ? 240 : 16) : 128;
+    }
+  }
+  await sharp(buf, { raw: { width, height, channels: 1 } })
+    .jpeg({ quality: 95 })
+    .toFile(filePath);
+};
 
 const unitVec = (axis: number) => {
   const v = Array.from({ length: 8 }, () => 0);
@@ -41,6 +57,9 @@ describe(VideoFaceService.name, () => {
             saturation: 6,
             identitiesCap: 30,
             concurrency: 1,
+            sharpnessWindowMs: 0,
+            sharpnessStepMs: 200,
+            sharpnessMaxCandidates: 5,
           },
         }),
       },
@@ -70,6 +89,7 @@ describe(VideoFaceService.name, () => {
       media: {
         probe: vi.fn(),
         grabVideoFrame: vi.fn(),
+        grabVideoFrameBurst: vi.fn(),
       },
       machineLearning: {
         setup: vi.fn(),
@@ -181,6 +201,144 @@ describe(VideoFaceService.name, () => {
       expect(mocks.videoFace.linkAssetFace).toHaveBeenCalledTimes(1);
       expect(mocks.videoFace.linkAssetFace).toHaveBeenCalledWith('vf-matched', 'new-face-id');
       expect(mocks.job.queueAll).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('executeScan blur-aware sampling', () => {
+    const assetId = 'dddd4444-4444-4444-8444-444444444444';
+    const setupAsset = () => {
+      mocks.videoFace.getScanAsset.mockResolvedValue({
+        id: assetId,
+        type: AssetType.Video,
+        visibility: AssetVisibility.Timeline,
+        ownerId: 'owner-1',
+        originalPath: '/tmp/test.mp4',
+        fileCreatedAt: new Date('2026-11-01T00:00:00.000Z'),
+        clusterGroupId: 'cluster-1',
+      });
+      mocks.videoFace.createRun.mockResolvedValue('run-1');
+      mocks.videoFace.getPublishedFaceIds.mockResolvedValue([]);
+      mocks.videoFace.persistIdentities.mockResolvedValue(new Map());
+      mocks.search.searchFaces.mockResolvedValue([]);
+      mocks.media.probe.mockResolvedValue({ format: { duration: 6 } });
+    };
+    it('picks the sharpest burst candidate, feeds sharpness into exemplar ranking, and persists sighting quality', async () => {
+      setupAsset();
+      // slot window = min(1000, 0.75 * 6000/4=1500) = 1000ms
+      const cfgEnv = mocks.config.getEnv().videoFaceScan;
+      cfgEnv.sharpnessWindowMs = 1000;
+
+      mocks.media.grabVideoFrameBurst.mockImplementation(
+        async (
+          _input: string,
+          seekSec: number,
+          _window: number,
+          _step: number,
+          _max: number,
+          dir: string,
+          prefix: string,
+        ) => {
+          const p1 = join(dir, `${prefix}-01.jpg`);
+          const p2 = join(dir, `${prefix}-02.jpg`);
+          await writePatternJpeg(p1, false);
+          await writePatternJpeg(p2, true);
+          return [
+            { path: p1, actualSec: seekSec },
+            { path: p2, actualSec: seekSec + 0.2 },
+          ];
+        },
+      );
+      mocks.machineLearning.detectFaces.mockResolvedValue({
+        imageWidth: 160,
+        imageHeight: 160,
+        faces: [{ score: 0.9, boundingBox: { x1: 40, y1: 40, x2: 120, y2: 120 }, embedding: unitVec(0) }],
+      });
+
+      const status = await sut.handleAssetVideoFaceScan({ id: assetId });
+      expect(status).toBe(JobStatus.Success);
+
+      // persistIdentities receives non-null quality on every sighting
+      const upserts = mocks.videoFace.persistIdentities.mock.calls[0][2];
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0].sightings).toHaveLength(4);
+      // slot 0 planned at 750ms -> shifted +200ms to sharp candidate at 950ms
+      expect(upserts[0].sightings[0].timeMs).toBe(950);
+      for (const sighting of upserts[0].sightings) {
+        expect(sighting.quality).toBeGreaterThan(100);
+      }
+    });
+
+    it('runs one extended-pan rescue burst when a slot stays blurry below running median', async () => {
+      setupAsset();
+      mocks.media.probe.mockResolvedValue({ format: { duration: 16 } }); // slotMs = 4000ms -> plenty of room for rescue
+      mocks.config.getEnv().videoFaceScan.sharpnessWindowMs = 1000;
+      const prefixes: string[] = [];
+
+      mocks.media.grabVideoFrameBurst.mockImplementation(
+        async (
+          _input: string,
+          seekSec: number,
+          _window: number,
+          _step: number,
+          _max: number,
+          dir: string,
+          prefix: string,
+        ) => {
+          prefixes.push(prefix);
+          const p1 = join(dir, `${prefix}-01.jpg`);
+          // slots s0, s1, s2 are sharp (establishes median); s3 initial burst is blurry (low-contrast gradient), s3r rescue is sharp
+          if (prefix === 's3') {
+            // low-contrast smooth ramp -> small non-zero Laplacian variance (< 0.3 * sharp median)
+            const buf = Buffer.alloc(160 * 160);
+            for (let y = 0; y < 160; y++) {
+              for (let x = 0; x < 160; x++) {
+                buf[y * 160 + x] = 120 + ((x + y) % 4);
+              }
+            }
+            await sharp(buf, { raw: { width: 160, height: 160, channels: 1 } })
+              .jpeg({ quality: 95 })
+              .toFile(p1);
+            return [{ path: p1, actualSec: seekSec }];
+          }
+          await writePatternJpeg(p1, true);
+          return [{ path: p1, actualSec: seekSec }];
+        },
+      );
+      mocks.machineLearning.detectFaces.mockResolvedValue({
+        imageWidth: 160,
+        imageHeight: 160,
+        faces: [],
+      });
+
+      const result = await sut.scanDryRun(assetId);
+      try {
+        expect(prefixes).toEqual(['s0', 's1', 's2', 's3', 's3r']);
+        // slot 3 rescued past its first burst (planned 14000ms -> rescue at 14200ms)
+        expect(result.samples[3].timeMs).toBe(14_200);
+        expect(result.samples[3].frameSharpness).toBeGreaterThan(100);
+      } finally {
+        await sut.cleanup(result);
+      }
+    });
+
+    it('falls back to single-frame grab when sharpnessWindowMs = 0', async () => {
+      setupAsset();
+      mocks.config.getEnv().videoFaceScan.sharpnessWindowMs = 0;
+      mocks.media.grabVideoFrame.mockImplementation((_p: string, sec: number) => Promise.resolve(sec));
+      mocks.machineLearning.detectFaces.mockResolvedValue({
+        imageWidth: 160,
+        imageHeight: 160,
+        faces: [],
+      });
+
+      const result = await sut.scanDryRun(assetId);
+      try {
+        expect(mocks.media.grabVideoFrameBurst).not.toHaveBeenCalled();
+        expect(mocks.media.grabVideoFrame).toHaveBeenCalled();
+        expect(result.samples.every((s) => !s.failed)).toBe(true);
+      } finally {
+        await sut.cleanup(result);
+      }
     });
   });
 

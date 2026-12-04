@@ -206,6 +206,10 @@ export const envData: EnvData = {
     minGapMs: 1500,
     saturation: 6,
     identitiesCap: 30,
+    concurrency: 1,
+    sharpnessWindowMs: 1000,
+    sharpnessStepMs: 200,
+    sharpnessMaxCandidates: 5,
   },
 
   noColor: false,

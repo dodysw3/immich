@@ -5,9 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   VIDEO_FACE_DEFAULT_CONFIG,
   assignIdentityKeys,
+  computeLaplacianVariance,
   configFingerprint,
+  exemplarQuality,
   groupDetections,
   nextSampleByGap,
+  pickSharpCandidate,
   planUniformSamples,
   shouldStopForSaturation,
   type GroupInput,
@@ -143,6 +146,82 @@ describe('groupDetections', () => {
     ];
     const [identity] = groupDetections(frames, cfg());
     expect(identity.firstObservedMs).toBe(3000);
+  });
+
+  it('prefers a sharper sighting over a slightly larger blurry sighting as exemplar', () => {
+    // mirrors VID_20241229_100704 v9: blurry 176px @0.784 vs sharp 165px @0.815
+    const blurry = { ...det(1, 176, 0.784), sharpness: 92.8 };
+    const sharp = { ...det(1, 165, 0.815), sharpness: 841.9 };
+    const frames: GroupInput[] = [
+      { timeMs: 23_567, detections: [blurry] },
+      { timeMs: 24_567, detections: [sharp] },
+    ];
+    const [identity] = groupDetections(frames, cfg());
+    expect(identity.bestFrameMs).toBe(24_567);
+    expect(identity.bestSizePx).toBe(165);
+    expect(identity.sightings.map((s) => s.sharpness)).toEqual([92.8, 841.9]);
+  });
+
+  it('does not let a tiny noisy face outrank a large crisp face', () => {
+    expect(exemplarQuality({ sizePx: 165, score: 0.8, sharpness: 500 })).toBeGreaterThan(
+      exemplarQuality({ sizePx: 30, score: 0.9, sharpness: 2000 }),
+    );
+  });
+});
+
+const makeBuffer = (w: number, h: number, fn: (x: number, y: number) => number) => {
+  const buf = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      buf[y * w + x] = fn(x, y);
+    }
+  }
+  return buf;
+};
+
+describe('computeLaplacianVariance', () => {
+  it('scores flat images as 0 and sharp high-contrast edges far above soft gradients', () => {
+    const flat = makeBuffer(32, 32, () => 128);
+    const soft = makeBuffer(32, 32, (x) => Math.round((x / 31) * 255));
+    const sharp = makeBuffer(32, 32, (x, y) => ((x + y) % 2 === 0 ? 255 : 0));
+
+    expect(computeLaplacianVariance(flat, 32, 32)).toBe(0);
+    expect(computeLaplacianVariance(soft, 32, 32)).toBeLessThan(1);
+    expect(computeLaplacianVariance(sharp, 32, 32)).toBeGreaterThan(10_000);
+  });
+
+  it('top-tile mode preserves sharpness for a crisp subject on a mostly flat background', () => {
+    // 64x64 mostly flat with a sharp 16x16 subject in one corner
+    const subjectOnWall = makeBuffer(64, 64, (x, y) => (x < 16 && y < 16 ? ((x + y) % 2 === 0 ? 255 : 0) : 128));
+    const wholeVar = computeLaplacianVariance(subjectOnWall, 64, 64);
+    const topTileVar = computeLaplacianVariance(subjectOnWall, 64, 64, 4);
+    expect(topTileVar).toBeGreaterThan(wholeVar * 2);
+  });
+});
+
+describe('pickSharpCandidate', () => {
+  it('keeps the first candidate when it is already near peak sharpness', () => {
+    const picked = pickSharpCandidate([
+      { t: 0, sharpness: 800 },
+      { t: 200, sharpness: 900 },
+      { t: 400, sharpness: 950 },
+    ]);
+    expect(picked.t).toBe(0);
+  });
+
+  it('advances to the earliest sharp frame when candidate 0 is blurry', () => {
+    const picked = pickSharpCandidate([
+      { t: 0, sharpness: 48 },
+      { t: 200, sharpness: 204 },
+      { t: 400, sharpness: 1400 },
+      { t: 600, sharpness: 1500 },
+    ]);
+    // 1400 >= 0.85 * 1500 (1275), so picks the earliest stabilized frame at 400ms
+    expect(picked.t).toBe(400);
+  });
+
+  it('returns candidate 0 when all candidates have zero sharpness', () => {
+    expect(pickSharpCandidate([{ t: 0, sharpness: 0 }, { t: 200, sharpness: 0 }]).t).toBe(0);
   });
 });
 

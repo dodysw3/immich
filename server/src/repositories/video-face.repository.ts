@@ -214,6 +214,7 @@ export class VideoFaceRepository {
             identity.sightings.map((s): Insertable<VideoFaceSightingTable> => ({
               timeMs: s.timeMs,
               score: s.score,
+              quality: s.quality ?? null,
               x1: s.x1,
               y1: s.y1,
               x2: s.x2,

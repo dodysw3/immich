@@ -25,6 +25,11 @@ export interface VideoFaceScanConfig {
   // single-sighting identities below this quality are flagged, not published
   singleSightingMinPx: number;
   singleSightingMinScore: number;
+  // blur-aware sampling: lookahead window per sample slot (0 disables the burst
+  // and falls back to the single-frame grab), candidate spacing, and cap
+  sharpnessWindowMs: number;
+  sharpnessStepMs: number;
+  sharpnessMaxCandidates: number;
   // adaptive gap-bisection weights (used only when policy = 'adaptive')
   wDiff: number;
   wFace: number;
@@ -43,6 +48,9 @@ export const VIDEO_FACE_DEFAULT_CONFIG: VideoFaceScanConfig = {
   minFaceSizePx: 22,
   singleSightingMinPx: 60,
   singleSightingMinScore: 0.8,
+  sharpnessWindowMs: 1000,
+  sharpnessStepMs: 200,
+  sharpnessMaxCandidates: 5,
   wDiff: 3,
   wFace: 1.5,
   wEmpty: 0.7,
@@ -67,6 +75,9 @@ export interface VideoFaceDetectionCore {
   imageWidth: number;
   imageHeight: number;
   embedding: number[];
+  // Laplacian-variance sharpness of the face crop (undefined = unknown; the
+  // bench-parity caches have no pixel data, so it must stay optional)
+  sharpness?: number;
 }
 
 export interface VideoFaceIdentity {
@@ -77,6 +88,7 @@ export interface VideoFaceIdentity {
   bestFrameMs: number;
   bestScore: number;
   bestSizePx: number;
+  bestQuality: number;
   bestEmbedding: number[];
   flagged: boolean;
   droppedByCrowdGuard?: boolean;
@@ -84,6 +96,7 @@ export interface VideoFaceIdentity {
     timeMs: number;
     score: number;
     sizePx: number;
+    sharpness?: number;
     x1: number;
     y1: number;
     x2: number;
@@ -189,11 +202,133 @@ interface WorkingIdentity {
 }
 
 /**
+Quality score for ranking sightings of an identity and deduplicating matched
+identities. When face-crop sharpness is measured, scales size*score by
+ln(e + sharpness) so motion-blurred boxes lose to crisp frames without letting
+tiny noisy faces beat large sharp ones; degrades to size*score when sharpness
+is absent (bench caches / unit tests without pixel data).
+*/
+export function exemplarQuality(det: { sizePx: number; score: number; sharpness?: number }): number {
+  const base = det.sizePx * det.score;
+  if (det.sharpness === undefined) {
+    return base;
+  }
+  return base * Math.log(Math.E + Math.max(0, det.sharpness));
+}
+
+function regionLaplacianVariance(
+  luma: Uint8Array,
+  width: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): number {
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  for (let y = y0; y < y1; y++) {
+    const row = y * width;
+    for (let x = x0; x < x1; x++) {
+      const i = row + x;
+      const v = -4 * luma[i] + luma[i - width] + luma[i + width] + luma[i - 1] + luma[i + 1];
+      sum += v;
+      sumSq += v * v;
+      count += 1;
+    }
+  }
+  if (count === 0) {
+    return 0;
+  }
+  const mean = sum / count;
+  return Math.max(0, sumSq / count - mean * mean);
+}
+
+/**
+3x3 Laplacian variance on a single-channel grayscale buffer. When `tileGrid` is
+set (e.g. 4 for full video frames), splits the frame into a grid and averages
+the top 25% sharpest tiles so a sharp close-up face on a smooth wall is not
+outscored by a busier background while camera-pan blur still collapses all tiles.
+*/
+export function computeLaplacianVariance(
+  luma: Uint8Array,
+  width: number,
+  height: number,
+  tileGrid?: number,
+): number {
+  if (width < 3 || height < 3 || luma.length < width * height) {
+    return 0;
+  }
+  const innerW = width - 2;
+  const innerH = height - 2;
+  if (!tileGrid || tileGrid <= 1 || innerW < tileGrid * 2 || innerH < tileGrid * 2) {
+    return regionLaplacianVariance(luma, width, 1, 1, width - 1, height - 1);
+  }
+  const variances: number[] = [];
+  for (let gy = 0; gy < tileGrid; gy++) {
+    const y0 = 1 + Math.floor((gy * innerH) / tileGrid);
+    const y1 = 1 + Math.floor(((gy + 1) * innerH) / tileGrid);
+    for (let gx = 0; gx < tileGrid; gx++) {
+      const x0 = 1 + Math.floor((gx * innerW) / tileGrid);
+      const x1 = 1 + Math.floor(((gx + 1) * innerW) / tileGrid);
+      variances.push(regionLaplacianVariance(luma, width, x0, y0, x1, y1));
+    }
+  }
+  variances.sort((a, b) => b - a);
+  const topCount = Math.max(1, Math.ceil(variances.length / 4));
+  let total = 0;
+  for (let i = 0; i < topCount; i++) {
+    total += variances[i];
+  }
+  return total / topCount;
+}
+
+/**
+Pick the closest sharp frame from a chronological burst of candidates: keeps
+candidate 0 when it is already near the window peak (no temporal drift), or
+otherwise advances to the earliest candidate on the sharp plateau.
+*/
+export function pickSharpCandidate<T extends { sharpness: number }>(
+  candidates: T[],
+  keepFirstRatio = 0.75,
+  targetRatio = 0.85,
+): T {
+  if (candidates.length === 0) {
+    throw new Error('pickSharpCandidate requires at least one candidate');
+  }
+  let maxSharpness = candidates[0].sharpness;
+  for (let i = 1; i < candidates.length; i++) {
+    if (candidates[i].sharpness > maxSharpness) {
+      maxSharpness = candidates[i].sharpness;
+    }
+  }
+  if (maxSharpness <= 0 || candidates[0].sharpness >= keepFirstRatio * maxSharpness) {
+    return candidates[0];
+  }
+  const threshold = targetRatio * maxSharpness;
+  for (const candidate of candidates) {
+    if (candidate.sharpness >= threshold) {
+      return candidate;
+    }
+  }
+  return candidates[0];
+}
+
+export function median(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
 Group detections into within-video identities.
 
 Greedy centroid clustering in chronological order; two detections from the
 same decoded frame (same timeMs) never merge into one identity. Optional
-second stage merges clusters whose best exemplars (max size x score) are
+second stage merges clusters whose best exemplars (max exemplarQuality) are
 within the threshold — halves splits at 0.55 without false merges.
 */
 export function groupDetections(frames: GroupInput[], cfg: VideoFaceScanConfig): VideoFaceIdentity[] {
@@ -233,10 +368,15 @@ export function groupDetections(frames: GroupInput[], cfg: VideoFaceScanConfig):
 
   const exemplar = (identity: WorkingIdentity) => {
     let best = identity.members[0];
+    let bestQ = exemplarQuality(best.det);
     for (const m of identity.members) {
-      if (m.det.sizePx * m.det.score > best.det.sizePx * best.det.score) {
-        best = m;
+      const q = exemplarQuality(m.det);
+      if (!(q > bestQ)) {
+        continue;
       }
+
+      best = m;
+      bestQ = q;
     }
     return best;
   };
@@ -284,6 +424,7 @@ export function groupDetections(frames: GroupInput[], cfg: VideoFaceScanConfig):
       bestFrameMs: best.timeMs,
       bestScore: best.det.score,
       bestSizePx: best.det.sizePx,
+      bestQuality: exemplarQuality(best.det),
       bestEmbedding: normalize(best.det.embedding),
       flagged: singleSighting,
       sightings: identity.members
@@ -291,6 +432,7 @@ export function groupDetections(frames: GroupInput[], cfg: VideoFaceScanConfig):
           timeMs: m.timeMs,
           score: m.det.score,
           sizePx: m.det.sizePx,
+          sharpness: m.det.sharpness,
           x1: m.det.x1,
           y1: m.det.y1,
           x2: m.det.x2,
@@ -302,8 +444,8 @@ export function groupDetections(frames: GroupInput[], cfg: VideoFaceScanConfig):
     } satisfies VideoFaceIdentity;
   }) as VideoFaceIdentity[];
 
-  // crowd guard: keep the best N by quality (size x score of exemplar), drop the rest
-  consolidated.sort((a, b) => b.bestSizePx * b.bestScore - a.bestSizePx * a.bestScore);
+  // crowd guard: keep the best N by exemplar quality, drop the rest
+  consolidated.sort((a, b) => b.bestQuality - a.bestQuality);
   for (let i = 0; i < consolidated.length; i++) {
     consolidated[i].droppedByCrowdGuard = i >= cfg.identitiesCap;
   }
@@ -316,7 +458,7 @@ quality) so the same video + config yields the same keys on re-run.
 */
 export function assignIdentityKeys(identities: VideoFaceIdentity[]): VideoFaceIdentity[] {
   const sorted = [...identities].sort(
-    (a, b) => a.firstObservedMs - b.firstObservedMs || b.bestSizePx * b.bestScore - a.bestSizePx * a.bestScore,
+    (a, b) => a.firstObservedMs - b.firstObservedMs || b.bestQuality - a.bestQuality,
   );
   return sorted.map((identity, i) => ({ ...identity, identityKey: `v${i}` }));
 }

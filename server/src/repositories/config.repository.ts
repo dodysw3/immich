@@ -283,6 +283,10 @@ export interface EnvData {
     identitiesCap: number;
     // Bull worker concurrency for the videoFaceScan queue
     concurrency: number;
+    // blur-aware local lookahead window (0 disables burst grab)
+    sharpnessWindowMs: number;
+    sharpnessStepMs: number;
+    sharpnessMaxCandidates: number;
   };
 
   noColor: boolean;
@@ -720,6 +724,9 @@ const getEnv = (): EnvData => {
       saturation: dto.IMMICH_VIDEO_FACE_SCAN_SATURATION || 6,
       identitiesCap: dto.IMMICH_VIDEO_FACE_SCAN_IDENTITIES_CAP || 30,
       concurrency: dto.IMMICH_VIDEO_FACE_SCAN_CONCURRENCY || 1,
+      sharpnessWindowMs: dto.IMMICH_VIDEO_FACE_SCAN_SHARPNESS_WINDOW_MS ?? 1000,
+      sharpnessStepMs: dto.IMMICH_VIDEO_FACE_SCAN_SHARPNESS_STEP_MS || 200,
+      sharpnessMaxCandidates: dto.IMMICH_VIDEO_FACE_SCAN_SHARPNESS_MAX_CANDIDATES || 5,
     },
 
     noColor: !!dto.NO_COLOR,

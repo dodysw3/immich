@@ -6,6 +6,7 @@ export const newMediaRepositoryMock = (): Mocked<RepositoryInterface<MediaReposi
   return {
     generateThumbnail: vitest.fn().mockImplementation(() => Promise.resolve()),
     grabVideoFrame: vitest.fn().mockResolvedValue(0),
+    grabVideoFrameBurst: vitest.fn().mockResolvedValue([]),
     extractVideoFrames: vitest.fn().mockResolvedValue([]),
     extractVideoAudio: vitest.fn().mockResolvedValue(null),
     extractVideoAudioChunk: vitest.fn().mockResolvedValue('/tmp/audio-chunk.wav'),

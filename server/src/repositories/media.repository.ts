@@ -317,6 +317,75 @@ export class MediaRepository {
   }
 
   /**
+  Grab up to `maxFrames` candidate frames spaced by at least `stepSec` within
+  `[seekSec, seekSec + windowSec]` in a single ffmpeg decode pass. Input-side
+  `-ss` and `-t` precede `-i` (required with `-copyts` so output muxing keeps
+  the real presentation timestamps reported by `showinfo`). `select` always
+  emits the first decoded frame and avoids `fps` dropping frames on VFR or
+  truncated streams.
+  */
+  async grabVideoFrameBurst(
+    input: string,
+    seekSec: number,
+    windowSec: number,
+    stepSec: number,
+    maxFrames: number,
+    outputDir: string,
+    prefix: string,
+    maxSide = 1440,
+  ): Promise<{ path: string; actualSec: number }[]> {
+    const pattern = join(outputDir, `${prefix}-%02d.jpg`);
+    const args = [
+      '-hide_banner',
+      '-loglevel',
+      'info',
+      '-copyts',
+      '-y',
+      '-ss',
+      String(seekSec),
+      '-t',
+      String(windowSec),
+      '-i',
+      input,
+      '-fps_mode',
+      'passthrough',
+      '-vf',
+      `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${stepSec})',scale='min(${maxSide},iw)':-2,showinfo`,
+      '-frames:v',
+      String(maxFrames),
+      '-f',
+      'image2',
+      pattern,
+    ];
+    const ptsList = await new Promise<number[]>((resolve, reject) => {
+      const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let stderr = '';
+      proc.stderr.on('data', (chunk) => (stderr += chunk.toString()));
+      proc.on('error', reject);
+      proc.on('close', (code) => {
+        if (code !== 0) {
+          reject(new Error(`ffmpeg burst grab at ${seekSec}s failed (code ${code})`));
+          return;
+        }
+        const matches = stderr
+          .matchAll(/pts_time:([0-9.]+)/g)
+          .map((m) => Number(m[1]))
+          .toArray();
+        resolve(matches);
+      });
+    });
+
+    const dirEntries = await fs.readdir(outputDir);
+    const entries = dirEntries.filter((name) => name.startsWith(`${prefix}-`) && name.endsWith('.jpg')).sort();
+    const count = Math.min(entries.length, ptsList.length);
+    const frames: { path: string; actualSec: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      frames.push({ path: join(outputDir, entries[i]), actualSec: ptsList[i] });
+    }
+    return frames;
+  }
+
+  /**
   Sample frames for video captioning: one ffmpeg pass at the requested fps,
   downscaled so the long edge is at most `maxEdge`. Frames land in
   `outputDir` as frame_%05d.jpg in timeline order; frame N sits at

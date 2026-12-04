@@ -28,8 +28,11 @@ import { isFacialRecognitionEnabled } from 'src/utils/misc.js';
 import {
   VIDEO_FACE_DEFAULT_CONFIG,
   assignIdentityKeys,
+  computeLaplacianVariance,
   configFingerprint,
   groupDetections,
+  median,
+  pickSharpCandidate,
   planUniformSamples,
   shouldStopForSaturation,
   type GroupInput,
@@ -38,6 +41,11 @@ import {
 } from 'src/utils/video-face.js';
 
 const MAX_DECODE_FAILURES = 3;
+const FRAME_SHARPNESS_MAX_SIDE = 360;
+const FRAME_SHARPNESS_TILE_GRID = 4;
+const FACE_SHARPNESS_SIZE = 112;
+const EXTENDED_PAN_MEDIAN_RATIO = 0.3;
+const EXTENDED_PAN_MIN_HISTORY = 3;
 
 export type VideoFaceScanOutcome = 'saturated' | 'budget_exhausted' | 'deadline' | 'decode_failed';
 
@@ -48,6 +56,8 @@ export interface ScanSample {
   mlMs: number;
   detections: number;
   failed: boolean;
+  frameSharpness?: number;
+  candidates?: number;
 }
 
 /** Everything a scan produced — the dry-run CLI consumes this directly. */
@@ -99,6 +109,9 @@ export class VideoFaceService {
       minGapMs: env.minGapMs,
       saturation: env.saturation,
       identitiesCap: env.identitiesCap,
+      sharpnessWindowMs: env.sharpnessWindowMs,
+      sharpnessStepMs: env.sharpnessStepMs,
+      sharpnessMaxCandidates: env.sharpnessMaxCandidates,
     };
     return { cfg, env };
   }
@@ -204,7 +217,17 @@ export class VideoFaceService {
         bestSizePx: identity.bestSizePx,
         embedding: identity.bestEmbedding,
         flagged: identity.flagged,
-        sightings: identity.sightings,
+        sightings: identity.sightings.map((s) => ({
+          timeMs: s.timeMs,
+          x1: s.x1,
+          y1: s.y1,
+          x2: s.x2,
+          y2: s.y2,
+          imageWidth: s.imageWidth,
+          imageHeight: s.imageHeight,
+          score: s.score,
+          quality: s.sharpness ?? null,
+        })),
       }));
 
       const previousPublished = await this.videoFaceRepository.getPublishedFaceIds(id);
@@ -534,21 +557,107 @@ export class VideoFaceService {
       }
 
       const plan = planUniformSamples(durationMs, cfg.framesBudget);
+      // burst lookahead stays strictly inside this slot so adjacent samples never overlap
+      const slotMs = Math.floor(durationMs / plan.length);
+      const windowMs = Math.min(cfg.sharpnessWindowMs, Math.max(0, Math.floor(slotMs * 0.75)));
+      const stepSec = cfg.sharpnessStepMs / 1000;
+      const maxCandidates = Math.max(1, cfg.sharpnessMaxCandidates);
+      const burstEnabled = windowMs >= cfg.sharpnessStepMs;
+      const chosenSharpnesses: number[] = [];
       let seenIdentityCount = 0;
 
-      for (const point of plan) {
+      for (let planIndex = 0; planIndex < plan.length; planIndex++) {
+        const point = plan[planIndex];
         if (Date.now() > deadline) {
           outcome = 'deadline';
           break;
         }
 
-        const framePath = join(tempDir, `f-${point.timeMs}.jpg`);
-        let actualSec: number;
         const grabStart = Date.now();
-        try {
-          actualSec = await this.mediaRepository.grabVideoFrame(asset.originalPath, point.timeMs / 1000, framePath);
-          extractions += 1;
-        } catch (error) {
+        // blur-aware local window: decode a short burst and keep the sharpest
+        // candidate so a camera pan at the planned timestamp doesn't poison
+        // the sample (ML still sees exactly one frame per slot)
+        let framePath: string | null = null;
+        let actualSec: number | undefined;
+        let frameSharpness: number | undefined;
+        let candidateCount = 0;
+        if (burstEnabled) {
+          try {
+            let candidates = await this.grabBurstCandidates(
+              asset.originalPath,
+              point.timeMs,
+              windowMs,
+              stepSec,
+              maxCandidates,
+              tempDir,
+              `s${planIndex}`,
+            );
+            if (candidates.length > 0) {
+              candidateCount = candidates.length;
+              // extended-pan rescue: still motion-blurred relative to the run's
+              // baseline → one bounded follow-up burst past the first window
+              const maxSharpness = Math.max(...candidates.map((c) => c.sharpness));
+              if (
+                chosenSharpnesses.length >= EXTENDED_PAN_MIN_HISTORY &&
+                maxSharpness > 0 &&
+                maxSharpness < EXTENDED_PAN_MEDIAN_RATIO * median(chosenSharpnesses) &&
+                Date.now() <= deadline
+              ) {
+                const lastActualMs = Math.round((candidates.at(-1)?.actualSec ?? point.timeMs / 1000) * 1000);
+                const nextPointMs = plan[planIndex + 1]?.timeMs ?? durationMs;
+                const rescueWindowMs = Math.min(windowMs, nextPointMs - 150 - lastActualMs - cfg.sharpnessStepMs);
+                if (rescueWindowMs >= cfg.sharpnessStepMs) {
+                  const rescue = await this.grabBurstCandidates(
+                    asset.originalPath,
+                    lastActualMs + cfg.sharpnessStepMs,
+                    rescueWindowMs,
+                    stepSec,
+                    maxCandidates,
+                    tempDir,
+                    `s${planIndex}r`,
+                  );
+                  if (rescue.length > 0) {
+                    candidates = [...candidates, ...rescue];
+                    candidateCount = candidates.length;
+                  }
+                }
+              }
+              const chosen = pickSharpCandidate(candidates);
+              frameSharpness = chosen.sharpness;
+              if (chosen.sharpness > 0) {
+                chosenSharpnesses.push(chosen.sharpness);
+              }
+              framePath = chosen.path;
+              actualSec = chosen.actualSec;
+              for (const candidate of candidates) {
+                if (candidate.path !== framePath) {
+                  await rm(candidate.path, { force: true });
+                }
+              }
+            }
+          } catch (error) {
+            this.logger.warn(`Burst grab failed at ${point.timeMs}ms for asset ${asset.id}, falling back: ${error}`);
+          }
+        }
+        if (!framePath) {
+          const fallbackPath = join(tempDir, `f-${point.timeMs}.jpg`);
+          try {
+            actualSec = await this.mediaRepository.grabVideoFrame(asset.originalPath, point.timeMs / 1000, fallbackPath);
+            framePath = fallbackPath;
+            candidateCount = 1;
+            try {
+              frameSharpness = await this.frameSharpness(framePath);
+              if (frameSharpness > 0) {
+                chosenSharpnesses.push(frameSharpness);
+              }
+            } catch {
+              // ignore when sharpness cannot be scored (e.g. mocked unit test paths)
+            }
+          } catch (error) {
+            this.logger.warn(`Frame grab failed at ${point.timeMs}ms for asset ${asset.id}: ${error}`);
+          }
+        }
+        if (!framePath || actualSec === undefined) {
           decodeFailures += 1;
           samples.push({
             requestedMs: point.timeMs,
@@ -558,23 +667,35 @@ export class VideoFaceService {
             detections: 0,
             failed: true,
           });
-          this.logger.warn(`Frame grab failed at ${point.timeMs}ms for asset ${asset.id}: ${error}`);
           if (decodeFailures >= MAX_DECODE_FAILURES) {
             outcome = 'decode_failed';
             break;
           }
           continue;
         }
+        extractions += candidateCount || 1;
 
         const mlStart = Date.now();
         const result = await this.machineLearningRepository.detectFaces(framePath, machineLearning.facialRecognition);
         const mlMs = Date.now() - mlStart;
-        detections += result.faces.length;
         const timeMs = Math.round(actualSec * 1000);
+        detections += result.faces.length;
+
+        // face-crop sharpness per detection (feeds exemplar ranking and the
+        // sighting quality column); one grayscale decode for the whole frame
+        let faceSharpnesses: (number | undefined)[] | undefined;
+        if (result.faces.length > 0) {
+          try {
+            faceSharpnesses = await this.faceSharpnesses(framePath, result.faces);
+          } catch {
+            // keep undefined when frame cannot be decoded (e.g. mocked unit tests)
+          }
+        }
+
         framePaths.set(timeMs, framePath);
         frames.push({
           timeMs,
-          detections: result.faces.map((face) => ({
+          detections: result.faces.map((face, faceIndex) => ({
             score: face.score,
             sizePx: Math.min(face.boundingBox.x2 - face.boundingBox.x1, face.boundingBox.y2 - face.boundingBox.y1),
             x1: Math.round(face.boundingBox.x1),
@@ -584,6 +705,7 @@ export class VideoFaceService {
             imageWidth: result.imageWidth,
             imageHeight: result.imageHeight,
             embedding: typeof face.embedding === 'string' ? (JSON.parse(face.embedding) as number[]) : face.embedding,
+            sharpness: faceSharpnesses?.[faceIndex],
           })),
         });
         samples.push({
@@ -593,6 +715,8 @@ export class VideoFaceService {
           mlMs,
           detections: result.faces.length,
           failed: false,
+          frameSharpness,
+          candidates: candidateCount || undefined,
         });
 
         // incremental identity count feeds the run telemetry; the saturation
@@ -625,6 +749,83 @@ export class VideoFaceService {
       await rm(tempDir, { recursive: true, force: true });
       throw error;
     }
+  }
+
+  /**
+  Decode one local burst of candidate frames and rank them by sharpness.
+  Failed sharpness decodes score 0 so the picker falls back to candidate 0.
+  */
+  private async grabBurstCandidates(
+    input: string,
+    seekMs: number,
+    windowMs: number,
+    stepSec: number,
+    maxCandidates: number,
+    outputDir: string,
+    prefix: string,
+  ): Promise<{ path: string; actualSec: number; sharpness: number }[]> {
+    const frames = await this.mediaRepository.grabVideoFrameBurst(
+      input,
+      seekMs / 1000,
+      windowMs / 1000,
+      stepSec,
+      maxCandidates,
+      outputDir,
+      prefix,
+    );
+    const scored: { path: string; actualSec: number; sharpness: number }[] = [];
+    for (const frame of frames) {
+      let sharpness = 0;
+      try {
+        sharpness = await this.frameSharpness(frame.path);
+      } catch {
+        // keep 0: a decode hiccup shouldn't abort the slot
+      }
+      scored.push({ path: frame.path, actualSec: frame.actualSec, sharpness });
+    }
+    return scored;
+  }
+
+  /** Full-frame sharpness proxy: top-25% tile Laplacian variance at <=360px. */
+  private async frameSharpness(framePath: string): Promise<number> {
+    const { data, info } = await sharp(framePath)
+      .greyscale()
+      .resize({
+        width: FRAME_SHARPNESS_MAX_SIDE,
+        height: FRAME_SHARPNESS_MAX_SIDE,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return computeLaplacianVariance(data, info.width, info.height, FRAME_SHARPNESS_TILE_GRID);
+  }
+
+  /** Per-detection face-crop sharpness normalized to the ArcFace input size (112x112). */
+  private async faceSharpnesses(
+    framePath: string,
+    faces: { boundingBox: { x1: number; y1: number; x2: number; y2: number } }[],
+  ): Promise<(number | undefined)[]> {
+    const { data, info } = await sharp(framePath).greyscale().raw().toBuffer({ resolveWithObject: true });
+    return await Promise.all(
+      faces.map(async (face) => {
+        const left = Math.max(0, Math.min(info.width - 1, Math.round(face.boundingBox.x1)));
+        const top = Math.max(0, Math.min(info.height - 1, Math.round(face.boundingBox.y1)));
+        const right = Math.max(left, Math.min(info.width, Math.round(face.boundingBox.x2)));
+        const bottom = Math.max(top, Math.min(info.height, Math.round(face.boundingBox.y2)));
+        const width = right - left;
+        const height = bottom - top;
+        if (width < 3 || height < 3) {
+          return 0;
+        }
+        const crop = await sharp(data, { raw: { width: info.width, height: info.height, channels: 1 } })
+          .extract({ left, top, width, height })
+          .resize(FACE_SHARPNESS_SIZE, FACE_SHARPNESS_SIZE, { fit: 'fill' })
+          .raw()
+          .toBuffer();
+        return computeLaplacianVariance(crop, FACE_SHARPNESS_SIZE, FACE_SHARPNESS_SIZE);
+      }),
+    );
   }
 
   /**
@@ -680,7 +881,7 @@ export class VideoFaceService {
     for (const group of byPerson.values()) {
       let best = group[0];
       for (const identity of group) {
-        if (identity.bestSizePx * identity.bestScore > best.bestSizePx * best.bestScore) {
+        if (identity.bestQuality > best.bestQuality) {
           best = identity;
         }
       }
