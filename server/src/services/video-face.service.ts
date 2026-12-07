@@ -17,6 +17,7 @@ import { MachineLearningRepository } from 'src/repositories/machine-learning.rep
 import { MediaRepository } from 'src/repositories/media.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
 import { SearchRepository } from 'src/repositories/search.repository.js';
+import { sharpnessPool, type LaplacianJob } from 'src/repositories/sharpness.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { VideoFaceRepository, type VideoFaceUpsert } from 'src/repositories/video-face.repository.js';
 import type { JobOf } from 'src/types.js';
@@ -28,7 +29,6 @@ import { isFacialRecognitionEnabled } from 'src/utils/misc.js';
 import {
   VIDEO_FACE_DEFAULT_CONFIG,
   assignIdentityKeys,
-  computeLaplacianVariance,
   configFingerprint,
   groupDetections,
   median,
@@ -798,7 +798,10 @@ export class VideoFaceService {
       })
       .raw()
       .toBuffer({ resolveWithObject: true });
-    return computeLaplacianVariance(data, info.width, info.height, FRAME_SHARPNESS_TILE_GRID);
+    const [score] = await sharpnessPool.score([
+      { luma: data, width: info.width, height: info.height, tileGrid: FRAME_SHARPNESS_TILE_GRID },
+    ]);
+    return score;
   }
 
   /** Per-detection face-crop sharpness normalized to the ArcFace input size (112x112). */
@@ -807,8 +810,8 @@ export class VideoFaceService {
     faces: { boundingBox: { x1: number; y1: number; x2: number; y2: number } }[],
   ): Promise<(number | undefined)[]> {
     const { data, info } = await sharp(framePath).greyscale().raw().toBuffer({ resolveWithObject: true });
-    return await Promise.all(
-      faces.map(async (face) => {
+    const crops = await Promise.all(
+      faces.map(async (face): Promise<LaplacianJob | null> => {
         const left = Math.max(0, Math.min(info.width - 1, Math.round(face.boundingBox.x1)));
         const top = Math.max(0, Math.min(info.height - 1, Math.round(face.boundingBox.y1)));
         const right = Math.max(left, Math.min(info.width, Math.round(face.boundingBox.x2)));
@@ -816,16 +819,21 @@ export class VideoFaceService {
         const width = right - left;
         const height = bottom - top;
         if (width < 3 || height < 3) {
-          return 0;
+          return null;
         }
         const crop = await sharp(data, { raw: { width: info.width, height: info.height, channels: 1 } })
           .extract({ left, top, width, height })
           .resize(FACE_SHARPNESS_SIZE, FACE_SHARPNESS_SIZE, { fit: 'fill' })
           .raw()
           .toBuffer();
-        return computeLaplacianVariance(crop, FACE_SHARPNESS_SIZE, FACE_SHARPNESS_SIZE);
+        return { luma: crop, width: FACE_SHARPNESS_SIZE, height: FACE_SHARPNESS_SIZE };
       }),
     );
+
+    // one batched roundtrip; keep positional alignment for the too-small crops
+    const scored = await sharpnessPool.score(crops.filter((crop): crop is LaplacianJob => crop !== null));
+    const scores = crops.map((crop) => (crop === null ? 0 : scored.shift()));
+    return scores;
   }
 
   /**
