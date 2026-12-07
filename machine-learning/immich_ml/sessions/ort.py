@@ -7,7 +7,7 @@ import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property
 from pathlib import Path
 from threading import Lock
@@ -66,6 +66,24 @@ global_lock = Lock()
 
 class OrtGraph:
     def __init__(self, spec: GraphSpec) -> None:
+        self.spec = spec
+        # set once a GPU graph has been rebuilt on the CPU; every run after that stays there
+        self.cpu_only = False
+        self.fallback_lock = Lock()
+        try:
+            self._build(spec)
+        except Exception as error:
+            # A GPU graph can fail to build outright: TRT-RTX OOMs at EP creation when another
+            # process holds the VRAM, or the builder rejects a shape. Fall back to CPU so the
+            # model still serves correct results instead of 500-ing every request (same intent
+            # as the infer()-time fallback below, just covering the build path).
+            on_gpu = spec.provider == "nv_tensorrt_rtx" or any(p in GPU_LOCK_PROVIDERS for p in spec.providers)
+            if not on_gpu:
+                raise
+            log.warning(f"GPU graph build failed, rebuilding this graph on CPU: {error}")
+            self._rebuild_cpu()
+
+    def _build(self, spec: GraphSpec) -> None:
         graph = prepared(spec)
         # Serialize GPU session access — ONNX Runtime CUDA/ROCm EPs are not thread-safe; without this,
         # concurrent session.run() calls produce garbage outputs (same reason as upstream's nv_tensorrt_rtx lock)
@@ -107,9 +125,36 @@ class OrtGraph:
     def infer(
         self, output_names: list[str] | None, input_feed: ModelInput, run_options: Any = None
     ) -> list[NDArray[Any]]:
-        with self.lock:
-            outputs: list[NDArray[Any]] = self._session.run(output_names, input_feed, run_options)
-        return outputs
+        try:
+            with self.lock:
+                outputs: list[NDArray[Any]] = self._session.run(output_names, input_feed, run_options)
+            return outputs
+        except Exception as error:
+            on_gpu = self.spec.provider == "nv_tensorrt_rtx" or any(
+                p in GPU_LOCK_PROVIDERS for p in self.spec.providers
+            )
+            if self.cpu_only or not on_gpu:
+                raise
+            # a GPU graph can come out of its builder permanently broken for its
+            # shape (seen on TRT-RTX: one bad import poisons the graph and every
+            # run 500s until the model unloads). Rebuild this graph once on the
+            # CPU and keep serving from it: correct results, graceful degradation.
+            with self.fallback_lock:
+                if not self.cpu_only:
+                    log.warning(f"GPU inference failed, rebuilding this graph on CPU: {error}")
+                    self._rebuild_cpu()
+            with self.lock:
+                return self._session.run(output_names, input_feed, run_options)
+
+    def _rebuild_cpu(self) -> None:
+        self.cpu_only = True
+        self._build(
+            replace(
+                self.spec,
+                providers=["CPUExecutionProvider"],
+                disabled_optimizers=_disabled_optimizers_default(["CPUExecutionProvider"]),
+            )
+        )
 
 
 class Device(NamedTuple):
@@ -338,7 +383,7 @@ class OrtSession:
                 spec = GraphSpec(
                     self.model_path,
                     shape.pins,
-                    _overrides(self.policy, shape.pins),
+                    _overrides(self.policy, shape.pins, _dim_names(self.model_path)),
                     self.providers,
                     self.disabled_optimizers,
                     self.threads,
@@ -351,7 +396,7 @@ class OrtSession:
         run of a graph it imports from its cache, which importing another graph first can corrupt."""
         for shape in self.policy.dims[:1] if self.dynamic else self.policy.dims:
             graph = self.for_shape(shape)
-            sizes = dict(_overrides(self.policy, shape.pins))  # for a dim the graph leaves free
+            sizes = dict(_overrides(self.policy, shape.pins, _dim_names(self.model_path)))  # for a dim the graph leaves free
             feed = {
                 node.name: np.zeros(
                     [dim if isinstance(dim, int) else sizes.get(dim, 1) for dim in node.shape], DTYPES[node.type]
@@ -361,13 +406,37 @@ class OrtSession:
             graph.infer(None, feed)
 
 
-def _overrides(policy: ShapePolicy, pins: Mapping[str, int]) -> list[tuple[str, int]]:
+@cache
+def _dim_names(model_path: Path) -> frozenset[str]:
+    """The ONNX input dim names of a model. _overrides uses these to tell a real auto-named dim
+    (DynamicDimension.N) from the ?, None placeholders a poorly-exported graph leaves its dims as."""
+    try:
+        import onnx
+
+        model = onnx.load(str(model_path), load_external_data=False)
+        return frozenset(
+            dim.dim_param
+            for graph_input in model.graph.input
+            for dim in graph_input.type.tensor_type.shape.dim
+            if dim.dim_param
+        )
+    except Exception:
+        return frozenset()
+
+
+def _overrides(policy: ShapePolicy, pins: Mapping[str, int], dim_names: frozenset[str] = frozenset()) -> list[tuple[str, int]]:
     order = tuple(policy.dims[0].pins)
     named = []
     for dimension, size in pins.items():
         position = order.index(dimension)  # a graph that names several dims takes the first pin for all
-        named += [(dimension, size), (f"DynamicDimension.{position}", size)]
-        named.append(("None", size) if position == 0 else ("?", size))
+        pos_name = f"DynamicDimension.{position}"
+        named += [(dimension, size), (pos_name, size)]
+        # Placeholder fallback for graphs that name their dims ?, None (poorly exported): pin every dim
+        # carrying that placeholder. Skip it once this pin already targets a real auto-named dim --
+        # otherwise a width pin also pins an unrelated ? height dim (PP-OCR rec: H is "?", W is
+        # "DynamicDimension.1", so the ? fallback pinned H to the width and every run 500'd).
+        if pos_name not in dim_names:
+            named.append(("None", size) if position == 0 else ("?", size))
     return named
 
 
