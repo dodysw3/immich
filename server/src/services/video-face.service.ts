@@ -556,9 +556,17 @@ export class VideoFaceService {
         };
       }
 
-      const plan = planUniformSamples(durationMs, cfg.framesBudget);
+      // Google-Photos-style MP4s can end with an audio-only tail: the container
+      // duration overstates where video frames end, so tail seeks yield no
+      // packets and ffmpeg exits 234 (AVERROR_INVALIDDATA). Plan samples against
+      // the video stream's own duration when it is available and smaller.
+      const videoStreamMs = await this.mediaRepository.getVideoStreamDurationMs(asset.originalPath);
+      const sampleMs =
+        videoStreamMs !== null && videoStreamMs > 0 && videoStreamMs < durationMs ? videoStreamMs : durationMs;
+
+      const plan = planUniformSamples(sampleMs, cfg.framesBudget);
       // burst lookahead stays strictly inside this slot so adjacent samples never overlap
-      const slotMs = Math.floor(durationMs / plan.length);
+      const slotMs = Math.floor(sampleMs / plan.length);
       const windowMs = Math.min(cfg.sharpnessWindowMs, Math.max(0, Math.floor(slotMs * 0.75)));
       const stepSec = cfg.sharpnessStepMs / 1000;
       const maxCandidates = Math.max(1, cfg.sharpnessMaxCandidates);
@@ -604,7 +612,7 @@ export class VideoFaceService {
                 Date.now() <= deadline
               ) {
                 const lastActualMs = Math.round((candidates.at(-1)?.actualSec ?? point.timeMs / 1000) * 1000);
-                const nextPointMs = plan[planIndex + 1]?.timeMs ?? durationMs;
+                const nextPointMs = plan[planIndex + 1]?.timeMs ?? sampleMs;
                 const rescueWindowMs = Math.min(windowMs, nextPointMs - 150 - lastActualMs - cfg.sharpnessStepMs);
                 if (rescueWindowMs >= cfg.sharpnessStepMs) {
                   const rescue = await this.grabBurstCandidates(

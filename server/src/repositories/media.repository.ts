@@ -272,6 +272,40 @@ export class MediaRepository {
   }
 
   /**
+  Duration of the first VIDEO stream in milliseconds, or null when the container
+  does not expose a stream duration (common outside MP4) or probing fails. The
+  container duration can overshoot the video track when audio runs longer
+  (Google Photos edits), making tail seeks yield no packets (ffmpeg exit 234).
+  */
+  async getVideoStreamDurationMs(input: string): Promise<number | null> {
+    const args = [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=duration',
+      '-of',
+      'csv=p=0',
+      input,
+    ];
+    return await new Promise<number | null>((resolve) => {
+      const proc = spawn('ffprobe', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+      let stdout = '';
+      proc.stdout.on('data', (chunk) => (stdout += chunk.toString()));
+      proc.on('error', () => resolve(null));
+      proc.on('close', (code) => {
+        if (code !== 0) {
+          resolve(null);
+          return;
+        }
+        const sec = Number(stdout.trim().split('\n', 1)[0]);
+        resolve(Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : null);
+      });
+    });
+  }
+
+  /**
   Grab one frame near `seekSec` via input-side seek (O(K) over the run, not
   O(duration)) for video face scanning. -copyts keeps the output
   presentation timestamp so showinfo reports the frame's true timeline

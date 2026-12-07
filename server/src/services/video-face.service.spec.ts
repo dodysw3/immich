@@ -90,6 +90,7 @@ describe(VideoFaceService.name, () => {
         probe: vi.fn(),
         grabVideoFrame: vi.fn(),
         grabVideoFrameBurst: vi.fn(),
+        getVideoStreamDurationMs: vi.fn().mockResolvedValue(null),
       },
       machineLearning: {
         setup: vi.fn(),
