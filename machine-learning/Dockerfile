@@ -80,7 +80,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --extra ${DEVICE} --no-dev --no-editable --no-install-project --compile-bytecode --no-progress --active --link-mode copy && \
-    if [ "$DEVICE" = "openvino" ]; then uv pip install --no-deps /opt/onnxruntime_openvino-*.whl; fi
+    if [ "$DEVICE" = "openvino" ]; then uv pip install --no-deps /opt/onnxruntime_openvino-*.whl; fi && \
+    # rightwayup depends on the CPU onnxruntime, which lands on top of the cuda extra's
+    # wheel in the same `onnxruntime` namespace and shadows CUDAExecutionProvider.
+    # Reinstall the LOCKED wheel from the cu12 feed explicitly: bare
+    # `uv pip install onnxruntime-gpu` ignores uv.lock and pulls PyPI's latest
+    # (1.32.0 = CUDA 13 build), which 500s against this 12.2 runtime image
+    # (missing libcublasLt.so.13). Keep the pin in sync with uv.lock.
+    if [ "$DEVICE" = "cuda" ]; then uv pip install --no-deps --reinstall-package onnxruntime-gpu 'onnxruntime-gpu==1.27.1' --index-url 'https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-12/pypi/simple/'; fi
 
 FROM python:3.13-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS prod-cpu
 
@@ -95,6 +102,11 @@ RUN --mount=type=bind,source=scripts/install-intel-runtime.sh,target=/tmp/instal
     apt-get remove curl -yqq && \
     rm -rf /var/lib/apt/lists/*
 
+# fork: keep the upstream 12.2 base. A CUDA 13 base (13.2.1-cudnn) was tried
+# 2026-12-05 to satisfy onnxruntime-gpu 1.27.1's "Require cuDNN 9.* and CUDA 13.*"
+# — the CUDAExecutionProvider then loads but buffalo_l detection silently returns
+# 0 faces on it (immich's GPU guard falls back to CPU per request). Upstream's
+# TRT-RTX EP path is the only proven-GPU setup on this driver (595.112, CUDA 13.2).
 FROM nvidia/cuda:12.2.2-runtime-ubuntu22.04@sha256:94c1577b2cd9dd6c0312dc04dff9cb2fdce2b268018abc3d7c2dbcacf1155000 AS prod-cuda
 
 ENV MACHINE_LEARNING_MODEL_ARENA=false
