@@ -331,7 +331,7 @@
 
   const formatCount = (value: number): string => value.toLocaleString($locale);
 
-  // "unsloth/Muse-Glimmer-30B-GGUF" -> "Muse-Glimmer-30B"
+  // "org/Example-Vision-GGUF" -> "Example-Vision"
   const displayModelName = (model: string): string => model.replace(/^[^/]+\//, '').replace(/-GGUF$/i, '') || model;
 
   const inferenceLine = $derived.by(() => {

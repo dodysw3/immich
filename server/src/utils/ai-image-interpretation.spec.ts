@@ -33,7 +33,7 @@ describe('AI image interpretation contract', () => {
         AI_IMAGE_INTERPRETATION_QUANT,
         AI_IMAGE_INTERPRETATION_PROMPT_VERSION,
       ),
-    ).toBe('dd8bdc1429792264d54303fea88700d502d68053a9d6c2b10ad7fffa66a5e182');
+    ).toBe('45d8331830a070a5f320e8501f3902caa2f5849b673e34beb51ebdd431592711');
     expect(
       createAiInterpretationRunKey(
         AI_IMAGE_INTERPRETATION_MODEL,

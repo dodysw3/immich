@@ -105,13 +105,6 @@ export class AiImageInterpretationClient {
           model: requestedModel,
           temperature: 0.2,
           max_tokens: AI_IMAGE_INTERPRETATION_MAX_OUTPUT_TOKENS,
-          // Muse-Glimmer is a GLM-family model that "thinks" before answering;
-          // the hidden reasoning is ~35% of completion tokens and is discarded
-          // by this client. 'low' is the serving stack's verified floor — the
-          // stronger off switches (--reasoning-budget, template prefills) are
-          // ignored or hard-error on this build. Benchmarked 2026-10-02:
-          // quality judged equal-or-better blind at ~half the total tokens.
-          chat_template_kwargs: { reasoning_strength: 'low' },
           // No response_format: llama.cpp builds since 2026-10-15 (b11541-mix)
           // compile it into a hard grammar, which forces JSON and fights the
           // 1.2.0 line contract in the format instruction (the hybrid output

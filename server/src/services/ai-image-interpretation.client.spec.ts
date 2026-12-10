@@ -88,7 +88,7 @@ describe(AiImageInterpretationClient.name, () => {
       promptTokens: 12,
       completionTokens: 34,
       backend: 'local',
-      model: 'unsloth/Muse-Glimmer-30B-GGUF',
+      model: 'vision-model',
     });
 
     const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -99,9 +99,9 @@ describe(AiImageInterpretationClient.name, () => {
       'Content-Type': 'application/json',
       Authorization: 'Bearer secret-key',
     });
-    expect(body.model).toBe('unsloth/Muse-Glimmer-30B-GGUF');
+    expect(body.model).toBe('vision-model');
     expect(body.max_tokens).toBe(6400);
-    expect(body.chat_template_kwargs).toEqual({ reasoning_strength: 'low' });
+    expect(body).not.toHaveProperty('chat_template_kwargs');
     // llama.cpp builds since 2026-10-15 enforce response_format as a grammar,
     // which forces JSON and breaks the line contract — it must not be sent.
     expect(body.response_format).toBeUndefined();
@@ -159,7 +159,7 @@ describe(AiImageInterpretationClient.name, () => {
       promptTokens: 12,
       completionTokens: 34,
       backend: 'local',
-      model: 'unsloth/Muse-Glimmer-30B-GGUF',
+      model: 'vision-model',
     });
   });
 
@@ -295,7 +295,7 @@ describe(AiImageInterpretationClient.name, () => {
       json: vi.fn().mockResolvedValue({ choices: [{ message: { content: lineContract() } }] }),
     });
     await expect(client.interpret(Buffer.from('preview'))).resolves.toMatchObject({
-      model: 'unsloth/Muse-Glimmer-30B-GGUF',
+      model: 'vision-model',
     });
   });
 
@@ -320,13 +320,13 @@ describe(AiImageInterpretationClient.name, () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: vi.fn().mockResolvedValue({
-        model: '/models/muse-glimmer-30b-iq4_xs.gguf',
+        model: '/models/test-vision-iq4_xs.gguf',
         choices: [{ message: { content: lineContract() } }],
         usage: { prompt_tokens: 12, completion_tokens: 34 },
       }),
     });
     await expect(client.interpret(Buffer.from('preview'))).resolves.toMatchObject({
-      model: 'unsloth/Muse-Glimmer-30B-GGUF',
+      model: 'vision-model',
     });
 
     // The proxy's x-ai-model header stays authoritative over the body.

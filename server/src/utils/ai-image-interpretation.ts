@@ -19,7 +19,7 @@ budget-sampled across the whole timeline (head detail, stride, tail, omission
 markers) instead of head-truncated at 6000 chars per section.
 */
 export const AI_IMAGE_INTERPRETATION_VIDEO_PROMPT_VERSION = 'image-interpretation-1.2.0-video-0.2.0';
-export const AI_IMAGE_INTERPRETATION_MODEL = 'unsloth/Muse-Glimmer-30B-GGUF';
+export const AI_IMAGE_INTERPRETATION_MODEL = 'vision-model';
 export const AI_IMAGE_INTERPRETATION_QUANT = 'UD-Q3_K_XL';
 export const AI_IMAGE_INTERPRETATION_MAX_OUTPUT_TOKENS = 6400;
 

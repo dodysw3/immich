@@ -116,7 +116,7 @@ export const envData: EnvData = {
 
   aiImageInterpretation: {
     enabled: false,
-    model: 'unsloth/Muse-Glimmer-30B-GGUF',
+    model: 'vision-model',
     quant: 'UD-Q3_K_XL',
     publicUrl: 'http://public-ai-endpoint/interpret',
     publicModel: 'mai/muse-spark-1.3-contributor',

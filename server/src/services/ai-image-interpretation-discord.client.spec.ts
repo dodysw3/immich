@@ -28,7 +28,7 @@ const makeAlert = (overrides: Partial<AiInterpretationDiscordAlert> = {}): AiInt
   waitingCount: 42,
   eta: '~11m (around Sep 26, 11:11 PM GMT+7)',
   lane: 'local',
-  model: 'unsloth/Muse-Glimmer-30B-GGUF',
+  model: 'test-vision-model',
   result,
   ...overrides,
 });
@@ -80,7 +80,7 @@ describe(AiImageInterpretationDiscordClient.name, () => {
       fields: [
         { name: 'User', value: 'Cangka', inline: true },
         { name: 'File', value: 'IMG_1234.JPG', inline: true },
-        { name: 'Model', value: 'unsloth/Muse-Glimmer-30B-GGUF', inline: true },
+        { name: 'Model', value: 'test-vision-model', inline: true },
         { name: 'Done', value: '2026-09-26 23:04 WIB', inline: true },
         { name: 'Queue (local)', value: '42 waiting · ~11m (around Sep 26, 11:11 PM GMT+7)', inline: true },
       ],

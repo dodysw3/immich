@@ -579,8 +579,8 @@ const getEnv = (): EnvData => {
       enabled: dto.IMMICH_AI_IMAGE_INTERPRETATION_ENABLED ?? false,
       url: dto.IMMICH_AI_IMAGE_INTERPRETATION_URL,
       apiKey: dto.IMMICH_AI_IMAGE_INTERPRETATION_API_KEY,
-      model: dto.IMMICH_AI_IMAGE_INTERPRETATION_MODEL || 'unsloth/Muse-Glimmer-30B-GGUF',
-      quant: dto.IMMICH_AI_IMAGE_INTERPRETATION_QUANT || 'UD-Q3_K_XL',
+      model: dto.IMMICH_AI_IMAGE_INTERPRETATION_MODEL || 'vision-model',
+      quant: dto.IMMICH_AI_IMAGE_INTERPRETATION_QUANT || 'unspecified',
       // Manual-only "Interpret image (public)" endpoint: a hosted router model
       // the user explicitly sends individual images to (training consent is
       // per-image by construction). Unset = the menu action is rejected.
