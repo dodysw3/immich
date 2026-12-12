@@ -6,7 +6,7 @@ import {
   AiInterpretationRun,
   MuseInterpretationResult,
 } from 'src/dtos/ai-image-interpretation.dto.js';
-import { AssetType } from 'src/enum.js';
+import { AssetType, AssetVisibility } from 'src/enum.js';
 import {
   AiImageInterpretationRepository,
   AiInterpretationIdentity,
@@ -251,6 +251,12 @@ describe(AiImageInterpretationRepository.name, () => {
         promptVersion: identity.promptVersion,
       },
     ]);
+    // Trashed and hidden assets are refused at delivery time, so their failed
+    // runs must never re-enter the retry dispatch (restore/un-hide re-includes
+    // them on a later pass).
+    const where = (db.selectFrom as ReturnType<typeof vi.fn>).mock.results[0].value.where;
+    expect(where).toHaveBeenCalledWith('asset.deletedAt', 'is', null);
+    expect(where).toHaveBeenCalledWith('asset.visibility', '!=', AssetVisibility.Hidden);
   });
 
   it('fails stale running runs and orphaned queued runs, sparing queued runs with a live job', async () => {

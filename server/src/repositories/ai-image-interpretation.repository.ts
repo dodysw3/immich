@@ -10,7 +10,7 @@ import {
   AiInterpretationRun,
   MuseInterpretationResult,
 } from 'src/dtos/ai-image-interpretation.dto.js';
-import { AssetMetadataKey, AssetType } from 'src/enum.js';
+import { AssetMetadataKey, AssetType, AssetVisibility } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { createAiInterpretationRunKey, interpretationRetryDelayMs } from 'src/utils/ai-image-interpretation.js';
 
@@ -303,6 +303,12 @@ export class AiImageInterpretationRepository {
       .innerJoin('asset', 'asset.id', 'asset_metadata.assetId')
       .select(['asset_metadata.assetId', 'asset_metadata.value', 'asset.createdAt', 'asset.type'])
       .where('asset_metadata.key', '=', AssetMetadataKey.AiInterpretationV1)
+      // Deliver refuses trashed (the job fetch filters deletedAt) and hidden
+      // assets outright, so retrying their runs is guaranteed preview_missing
+      // churn; leaving them failed keeps the retry past-due, and the next
+      // pass picks them back up after a restore or un-hide.
+      .where('asset.deletedAt', 'is', null)
+      .where('asset.visibility', '!=', AssetVisibility.Hidden)
       .execute();
 
     const due: Array<{
