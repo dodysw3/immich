@@ -45,6 +45,7 @@ import {
 import { VideoTranscriptResponseDto } from 'src/dtos/video-transcript.dto.js';
 import { ApiTag, ImmichCookie, Permission, RouteKey } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
+import { AiGeolocationService } from 'src/services/ai-geolocation.service.js';
 import { AssetService } from 'src/services/asset.service.js';
 import { OrientationSuggestionService } from 'src/services/orientation-suggestion.service.js';
 import { UUIDParamDto } from 'src/validation.js';
@@ -55,6 +56,7 @@ export class AssetController {
   constructor(
     private service: AssetService,
     private orientationSuggestionService: OrientationSuggestionService,
+    private aiGeolocationService: AiGeolocationService,
   ) {}
 
   // Declared before any ':id' route so the static path is not shadowed.
@@ -113,6 +115,19 @@ export class AssetController {
     @Body() dto?: RotationSuggestionDismissDto,
   ): Promise<RotationSuggestionResponseDto> {
     return this.orientationSuggestionService.dismiss(auth, id, dto);
+  }
+
+  @Post(':id/ai-geolocation/remove')
+  @Authenticated({ permission: Permission.AssetUpdate })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Remove AI-inferred location',
+    description:
+      'Clear the location that was inferred for the asset from its AI interpretation and keep the asset from being geolocated again.',
+    history: new HistoryBuilder().added('v3.5.0'),
+  })
+  removeAiGeolocation(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<AssetResponseDto> {
+    return this.aiGeolocationService.remove(auth, id);
   }
 
   @Get('statistics')

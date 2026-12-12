@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { AssetController } from 'src/controllers/asset.controller.js';
 import { AssetMetadataKey } from 'src/enum.js';
+import { AiGeolocationService } from 'src/services/ai-geolocation.service.js';
 import { AssetService } from 'src/services/asset.service.js';
 import { OrientationSuggestionService } from 'src/services/orientation-suggestion.service.js';
 import { factory } from 'test/small.factory.js';
@@ -15,11 +16,13 @@ describe(AssetController.name, () => {
     apply: vi.fn(),
     dismiss: vi.fn(),
   };
+  const aiGeolocationService = { remove: vi.fn() };
 
   beforeAll(async () => {
     ctx = await controllerSetup(AssetController, [
       { provide: AssetService, useValue: service },
       { provide: OrientationSuggestionService, useValue: orientationSuggestionService },
+      { provide: AiGeolocationService, useValue: aiGeolocationService },
     ]);
     return () => ctx.close();
   });

@@ -413,6 +413,7 @@ export enum AssetMetadataKey {
   VideoTranscriptsV1 = 'video-transcripts-v1',
   VideoAudioEventsV1 = 'video-audio-events-v1',
   RotationSuggestionV1 = 'rotation-suggestion-v1',
+  AiGeolocationV1 = 'ai-geolocation-v1',
 }
 
 export enum UserAvatarColor {
@@ -895,6 +896,7 @@ export enum QueueName {
   VideoCaptioning = 'videoCaptioning',
   VideoTranscription = 'videoTranscription',
   TranscriptIndexSync = 'transcriptIndexSync',
+  AiGeolocation = 'aiGeolocation',
 }
 
 export const QueueNameSchema = z.enum(QueueName).describe('Queue name').meta({ id: 'QueueName' });
@@ -931,6 +933,9 @@ export enum JobName {
   AssetInterpretImage = 'AssetInterpretImage',
   AssetInterpretImagePublic = 'AssetInterpretImagePublic',
   AssetInterpretationReconcile = 'AssetInterpretationReconcile',
+  AssetGeolocate = 'AssetGeolocate',
+  AssetGeoGuess = 'AssetGeoGuess',
+  AssetGeolocationQueueAll = 'AssetGeolocationQueueAll',
   AssetOrientationSuggestion = 'AssetOrientationSuggestion',
   AssetOrientationSuggestionQueueAll = 'AssetOrientationSuggestionQueueAll',
   AiInterpretSearchSync = 'AiInterpretSearchSync',

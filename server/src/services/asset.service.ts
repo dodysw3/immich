@@ -47,6 +47,7 @@ import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
+import { hasValue } from 'src/utils/ai-geolocation.js';
 import { createAiInterpretationPublicRunKey } from 'src/utils/ai-image-interpretation.js';
 import { selectEffectiveCompletedRun } from 'src/utils/ai-video-transcription.js';
 import {
@@ -533,6 +534,7 @@ export class AssetService extends BaseService {
     AssetMetadataKey.VideoTranscriptsV1,
     AssetMetadataKey.VideoAudioEventsV1,
     AssetMetadataKey.RotationSuggestionV1,
+    AssetMetadataKey.AiGeolocationV1,
   ]);
 
   async upsertBulkMetadata(auth: AuthDto, dto: AssetMetadataBulkUpsertDto): Promise<AssetMetadataBulkResponseDto[]> {
@@ -637,6 +639,26 @@ export class AssetService extends BaseService {
           break;
         }
 
+        case AssetJobName.GEO_GUESS: {
+          if (!this.configRepository.getEnv().aiGeolocation.enabled) {
+            throw new BadRequestException('AI geolocation is disabled');
+          }
+          const asset = await this.assetRepository.getById(id, { exifInfo: true });
+          if (
+            !asset ||
+            asset.ownerId !== auth.user.id ||
+            asset.type !== AssetType.Image ||
+            asset.deletedAt ||
+            ![AssetVisibility.Timeline, AssetVisibility.Archive].includes(asset.visibility) ||
+            hasValue(asset.exifInfo?.latitude) ||
+            hasValue(asset.exifInfo?.longitude)
+          ) {
+            throw new BadRequestException('Geo-guess requires an owned photo without coordinates');
+          }
+          jobs.push({ name: JobName.AssetGeoGuess, data: { id, ownerId: auth.user.id } });
+          break;
+        }
+
         case AssetJobName.INTERPRET_IMAGE: {
           // Explicit "interpret now" intent from the photo viewer — queue
           // ahead of uploads (2) and the bulk script backlog (3).
@@ -690,6 +712,9 @@ export class AssetService extends BaseService {
     }
 
     await this.jobRepository.queueAll(jobs);
+    if (dto.name === AssetJobName.GEO_GUESS) {
+      this.logger.log(`Geo-guess triggered for ${dto.assetIds.join(', ')}`);
+    }
   }
 
   private findOrFail(id: string) {

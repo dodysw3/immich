@@ -24,6 +24,7 @@ import {
 import { AiVideoCaptioningService } from 'src/services/ai-video-captioning.service.js';
 import { AiVideoTranscriptionService } from 'src/services/ai-video-transcription.service.js';
 import type { IAssetInterpretationJob, JobOf } from 'src/types.js';
+import { AI_GEOLOCATION_PRIORITY, hasValue } from 'src/utils/ai-geolocation.js';
 import {
   AI_IMAGE_INTERPRETATION_VIDEO_PROMPT_VERSION,
   AI_INTERPRETATION_HOSTED_QUANT,
@@ -212,6 +213,7 @@ export class AiImageInterpretationService {
     let input: AiInterpretationInput | undefined;
     let completed = false;
     let copied = false;
+    let assetHasCoordinates = true;
     try {
       if (!config.enabled) {
         throw new AiImageInterpretationClientError('feature_disabled', 'AI interpretation is disabled');
@@ -227,6 +229,7 @@ export class AiImageInterpretationService {
       if (!asset || !isInterpretableAssetType(asset.type) || asset.visibility === AssetVisibility.Hidden) {
         throw new AiImageInterpretationClientError('preview_missing', 'Generated image preview is unavailable');
       }
+      assetHasCoordinates = hasValue(asset.exifInfo?.latitude) && hasValue(asset.exifInfo?.longitude);
 
       // The manual public run must actually call the hosted model: copying a
       // duplicate sibling's result (most often a local one) would defeat the
@@ -347,6 +350,20 @@ export class AiImageInterpretationService {
           await this.jobRepository.queue({ name: JobName.AiInterpretSearchSync, data: { id: assetId } });
         } catch {
           this.logger.error(`Failed to queue AI interpret search sync for ${assetId}/${runKey}`);
+        }
+      }
+
+      // The location is resolved in a job of its own: the lookup can take
+      // seconds, and an asset that already has coordinates is left alone.
+      const geolocation = this.configRepository.getEnv().aiGeolocation;
+      if (geolocation.enabled && !assetHasCoordinates) {
+        try {
+          await this.jobRepository.queue({
+            name: JobName.AssetGeolocate,
+            data: { id: assetId, source: 'interpretation', priority: AI_GEOLOCATION_PRIORITY.live },
+          });
+        } catch {
+          this.logger.error(`Failed to queue AI geolocation for ${assetId}/${runKey}`);
         }
       }
     }

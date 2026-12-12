@@ -105,15 +105,17 @@ export class QueueService extends BaseService {
             ? this.configRepository.getEnv().aiImageInterpretation.publicConcurrency
             : queueName === QueueName.VideoCaptioning
               ? this.configRepository.getEnv().aiVideoCaptioning.concurrency
-        : queueName === QueueName.VideoTranscription
-          ? this.configRepository.getEnv().aiVideoTranscription.concurrency
-          : queueName === QueueName.VideoFaceScan
-            ? this.configRepository.getEnv().videoFaceScan.concurrency
-            : queueName === QueueName.TranscriptIndexSync
-                  ? 2
-                  : this.isConcurrentQueue(queueName)
-                    ? config.job[queueName].concurrency
-                    : 1;
+              : queueName === QueueName.VideoTranscription
+                ? this.configRepository.getEnv().aiVideoTranscription.concurrency
+                : queueName === QueueName.VideoFaceScan
+                  ? this.configRepository.getEnv().videoFaceScan.concurrency
+                  : queueName === QueueName.TranscriptIndexSync
+                    ? 2
+                    : queueName === QueueName.AiGeolocation
+                      ? this.configRepository.getEnv().aiGeolocation.concurrency
+                      : this.isConcurrentQueue(queueName)
+                        ? config.job[queueName].concurrency
+                        : 1;
       this.logger.debug(`Setting ${queueName} concurrency to ${concurrency}`);
       this.jobRepository.setConcurrency(queueName, concurrency);
     }
@@ -305,6 +307,9 @@ export class QueueService extends BaseService {
       // Orientation inference is ~25ms/image on the ML side; one at a time
       // keeps upload-path contention at zero while a backfill drains.
       QueueName.OrientationSuggestion,
+      // Geolocation concurrency is its own env setting (remote lookups are
+      // rate-limited independently of the worker count).
+      QueueName.AiGeolocation,
     ].includes(name);
   }
 

@@ -214,6 +214,7 @@ export type ConcurrentQueueName = Exclude<
   | QueueName.AiInterpretSearch
   | QueueName.VideoFaceScan
   | QueueName.OrientationSuggestion
+  | QueueName.AiGeolocation
 >;
 
 export type Jobs = { [K in JobItem['name']]: (JobItem & { name: K })['data'] };
@@ -356,6 +357,13 @@ export interface IAiInterpretationDiscordAlertJob {
   runKey: string;
 }
 
+/** `interpretation` = chained from a completed interpretation (notifies the owner live); `backfill` = library sweep (no per-asset websocket). */
+export type IAssetGeolocateJob = Omit<IEntityJob, 'source'> & {
+  source?: 'interpretation' | 'backfill';
+  /** BullMQ priority: lower runs first (1 = live tier, default 3 = backfill tier). */
+  priority?: number;
+};
+
 /** BullMQ priority: lower runs first (2 = upload default, default 3 = backfill tier). */
 export type IOrientationSuggestionJob = IEntityJob & { priority?: number };
 
@@ -408,6 +416,9 @@ export type JobItem =
   | { name: JobName.VoiceIsolationBackfill; data?: IBaseJob }
   | { name: JobName.TranscriptIndexSync; data: IEntityJob }
   | { name: JobName.TranscriptIndexReconcile; data?: IBaseJob }
+  | { name: JobName.AssetGeolocate; data: IAssetGeolocateJob }
+  | { name: JobName.AssetGeoGuess; data: IEntityJob & { ownerId: string } }
+  | { name: JobName.AssetGeolocationQueueAll; data?: IBaseJob }
 
   // User
   | { name: JobName.UserDeleteCheck; data?: IBaseJob }

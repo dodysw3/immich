@@ -64,6 +64,7 @@
     [QueueName.VideoTranscription]: 'Video transcription (experimental)',
     [QueueName.TranscriptIndexSync]: 'Transcript index sync',
     [QueueName.OrientationSuggestion]: 'Orientation suggestions',
+    [QueueName.AiGeolocation]: $t('admin.ai_geolocation'),
   });
 </script>
 

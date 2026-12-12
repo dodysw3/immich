@@ -231,6 +231,39 @@ export const EnvSchema = z
       (value) => (value === '' ? undefined : value),
       z.coerce.number().int().min(1).optional(),
     ),
+    // AI geolocation: resolve an interpretation's place identification to
+    // coordinates and fill the asset's location when it has none
+    // (ai-geolocation-v1). Empty values mean "unset". `preview` only records
+    // resolutions; `apply` also writes them to the asset.
+    IMMICH_AI_GEOLOCATION_ENABLED: z.preprocess((value) => (value === '' ? undefined : value), stringBool.optional()),
+    IMMICH_AI_GEOLOCATION_MODE: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['preview', 'apply']).optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_MIN_CONFIDENCE: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['high', 'medium', 'low']).optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_ALLOW_REGION: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      stringBool.optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_WIKIDATA_ENABLED: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      stringBool.optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_WIKIDATA_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().url().optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_WIKIDATA_TIMEOUT_MS: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.coerce.number().int().min(1).optional(),
+    ),
+    IMMICH_AI_GEOLOCATION_CONCURRENCY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.coerce.number().int().min(1).optional(),
+    ),
     IMMICH_AI_INTERPRET_SEARCH_ENABLED: stringBool.optional(),
     IMMICH_AI_INTERPRET_SEARCH_URL: z.string().url().optional(),
     IMMICH_AI_INTERPRET_SEARCH_API_KEY: z.preprocess(

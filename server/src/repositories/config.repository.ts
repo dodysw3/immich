@@ -188,6 +188,26 @@ export interface EnvData {
     threshold: number;
   };
 
+  // AI geolocation: resolve an interpretation's place identification to
+  // coordinates and fill the asset's location when it has none
+  // (ai-geolocation-v1). See openspec change add-ai-geolocation.
+  aiGeolocation: {
+    enabled: boolean;
+    /** `preview` records resolutions only; `apply` also writes them to the asset. */
+    mode: 'preview' | 'apply';
+    /** Lowest identification confidence that may be resolved. */
+    minConfidence: 'high' | 'medium' | 'low';
+    /** Accept region-level (province/state) matches instead of recording them as too coarse. */
+    allowRegion: boolean;
+    /** Second resolution tier for names the offline gazetteer cannot match (landmarks, venues). */
+    wikidata: {
+      enabled: boolean;
+      url: string;
+      timeoutMs: number;
+    };
+    concurrency: number;
+  };
+
   // Speech-transcript search lane (pure SQL over transcript passages); the flag
   // gates the public search mode so the rollout can enable it separately from
   // transcription inference and indexing.
@@ -635,6 +655,19 @@ const getEnv = (): EnvData => {
       enabled: dto.IMMICH_ORIENTATION_ENABLED ?? false,
       modelTier: dto.IMMICH_ORIENTATION_MODEL_TIER ?? 'fast',
       threshold: dto.IMMICH_ORIENTATION_THRESHOLD ?? ROTATION_SUGGESTION_DEFAULT_THRESHOLD,
+    },
+
+    aiGeolocation: {
+      enabled: dto.IMMICH_AI_GEOLOCATION_ENABLED ?? true,
+      mode: dto.IMMICH_AI_GEOLOCATION_MODE ?? 'apply',
+      minConfidence: dto.IMMICH_AI_GEOLOCATION_MIN_CONFIDENCE ?? 'high',
+      allowRegion: dto.IMMICH_AI_GEOLOCATION_ALLOW_REGION ?? false,
+      wikidata: {
+        enabled: dto.IMMICH_AI_GEOLOCATION_WIKIDATA_ENABLED ?? true,
+        url: dto.IMMICH_AI_GEOLOCATION_WIKIDATA_URL || 'https://query.wikidata.org/sparql',
+        timeoutMs: dto.IMMICH_AI_GEOLOCATION_WIKIDATA_TIMEOUT_MS || 20_000,
+      },
+      concurrency: dto.IMMICH_AI_GEOLOCATION_CONCURRENCY || 2,
     },
 
     // Experimental video captioning via the local LFM3-Omni-2B lane (:51902).

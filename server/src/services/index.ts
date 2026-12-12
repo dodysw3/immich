@@ -1,6 +1,10 @@
 import { ActivityService } from 'src/services/activity.service.js';
 import { AiAudioEventsClient } from 'src/services/ai-audio-events.client.js';
 import { AiAudioEventsService } from 'src/services/ai-audio-events.service.js';
+import { AiGeolocationGazetteer } from 'src/services/ai-geolocation-gazetteer.js';
+import { AiGeolocationResolver } from 'src/services/ai-geolocation-resolver.js';
+import { AiGeolocationWikidataClient } from 'src/services/ai-geolocation-wikidata.client.js';
+import { AiGeolocationService } from 'src/services/ai-geolocation.service.js';
 import { AiImageInterpretationDiscordClient } from 'src/services/ai-image-interpretation-discord.client.js';
 import { AiImageInterpretationDiscordService } from 'src/services/ai-image-interpretation-discord.service.js';
 import { AiImageInterpretationClient } from 'src/services/ai-image-interpretation.client.js';
@@ -90,6 +94,10 @@ export const services = [
   TranscriptFrameService,
   AiAudioEventsClient,
   AiAudioEventsService,
+  AiGeolocationGazetteer,
+  AiGeolocationResolver,
+  AiGeolocationService,
+  AiGeolocationWikidataClient,
   AiInterpretSearchClient,
   AiInterpretSearchService,
   ActivityService,

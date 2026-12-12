@@ -152,6 +152,17 @@ export const envData: EnvData = {
     threshold: 0.5,
   },
 
+  // Production defaults, except `enabled`: the geolocation trigger hangs off the
+  // interpretation completion chain, so off keeps unrelated queue assertions exact.
+  aiGeolocation: {
+    enabled: false,
+    mode: 'apply',
+    minConfidence: 'high',
+    allowRegion: false,
+    wikidata: { enabled: true, url: 'https://query.wikidata.org/sparql', timeoutMs: 20_000 },
+    concurrency: 2,
+  },
+
   aiVideoCaptioning: {
     enabled: true,
     model: 'lfm3-omni-2b',

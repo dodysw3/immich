@@ -177,6 +177,7 @@
           <ActionMenuItem action={Actions.RegenerateThumbnailJob} />
           <ActionMenuItem action={Actions.InterpretImageJob} />
           <ActionMenuItem action={Actions.InterpretImagePublicJob} />
+          <ActionMenuItem action={Actions.GeoGuessJob} />
           <ActionMenuItem action={Actions.TranscodeVideoJob} />
         {/if}
       </ButtonContextMenu>

@@ -17,6 +17,7 @@ import {
   AiImageInterpretationClientError,
 } from 'src/services/ai-image-interpretation.client.js';
 import { AiImageInterpretationService } from 'src/services/ai-image-interpretation.service.js';
+import { AI_GEOLOCATION_PRIORITY } from 'src/utils/ai-geolocation.js';
 import {
   AI_IMAGE_INTERPRETATION_VIDEO_PROMPT_VERSION,
   createAiInterpretationPublicRunKey,
@@ -53,7 +54,11 @@ const makeService = () => {
   const dependencies = {
     logger: { setContext: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn(), log: vi.fn() },
     configRepository: {
-      getEnv: vi.fn().mockReturnValue({ aiImageInterpretation: config, aiInterpretSearch: { enabled: false } }),
+      getEnv: vi.fn().mockReturnValue({
+        aiImageInterpretation: config,
+        aiInterpretSearch: { enabled: false },
+        aiGeolocation: { enabled: false },
+      }),
       getWorker: vi.fn(),
     },
     assetJobRepository: { getForGenerateThumbnailJob: vi.fn() },
@@ -156,6 +161,7 @@ const enableSkipFlag = (dependencies: ReturnType<typeof makeService>['dependenci
   dependencies.configRepository.getEnv.mockReturnValue({
     aiImageInterpretation: { ...config, skipIfInterpreted: true },
     aiInterpretSearch: { enabled: false },
+    aiGeolocation: { enabled: false },
   });
 };
 
@@ -166,6 +172,7 @@ const enableVideoContext = (
   dependencies.configRepository.getEnv.mockReturnValue({
     aiImageInterpretation: { ...config, skipIfInterpreted: true, videoContext: true },
     aiInterpretSearch: { enabled: false },
+    aiGeolocation: { enabled: false },
     aiAudioEvents: { context: options.audioEventsInPrompt ?? false },
   });
 };
@@ -358,6 +365,7 @@ describe(AiImageInterpretationService.name, () => {
     dependencies.configRepository.getEnv.mockReturnValue({
       aiImageInterpretation: { ...config, enabled: false },
       aiInterpretSearch: { enabled: false },
+      aiGeolocation: { enabled: false },
     });
     await service.onDuplicateDetectionCompleted({ assetId: asset.id });
     expect(dependencies.assetJobRepository.getForGenerateThumbnailJob).not.toHaveBeenCalled();
@@ -365,6 +373,7 @@ describe(AiImageInterpretationService.name, () => {
     dependencies.configRepository.getEnv.mockReturnValue({
       aiImageInterpretation: config,
       aiInterpretSearch: { enabled: false },
+      aiGeolocation: { enabled: false },
     });
     dependencies.assetJobRepository.getForGenerateThumbnailJob.mockResolvedValue({
       ...asset,
@@ -523,6 +532,7 @@ describe(AiImageInterpretationService.name, () => {
     dependencies.configRepository.getEnv.mockReturnValue({
       aiImageInterpretation: config,
       aiInterpretSearch: { enabled: true },
+      aiGeolocation: { enabled: false },
     });
 
     await expect(service.handleInterpretation({ id: 'asset-1', runKey } as never)).resolves.toBe(JobStatus.Success);
@@ -610,6 +620,7 @@ describe(AiImageInterpretationService.name, () => {
     dependencies.configRepository.getEnv.mockReturnValue({
       aiImageInterpretation: { ...config, discord: { includeThumbnail: true } },
       aiInterpretSearch: { enabled: false },
+      aiGeolocation: { enabled: false },
     });
     await expect(service.handleInterpretation({ id: 'asset-1', runKey } as never)).resolves.toBe(JobStatus.Success);
     expect(dependencies.jobRepository.queue).not.toHaveBeenCalled();
@@ -699,6 +710,7 @@ describe(AiImageInterpretationService.name, () => {
       dependencies.configRepository.getEnv.mockReturnValue({
         aiImageInterpretation: { ...config, maxPixels: 100 },
         aiInterpretSearch: { enabled: false },
+        aiGeolocation: { enabled: false },
       });
       await expect(internals.preparePreview(asset)).rejects.toMatchObject({ code: 'preview_too_large' });
       await expect(internals.preparePreview({ ...asset, files: [] })).rejects.toMatchObject({
@@ -815,6 +827,7 @@ describe(AiImageInterpretationService.name, () => {
     dependencies.configRepository.getEnv.mockReturnValue({
       aiImageInterpretation: { ...config, reconcileStaggerMs: 0 },
       aiInterpretSearch: { enabled: false },
+      aiGeolocation: { enabled: false },
     });
     dependencies.interpretationRepository.failStale.mockResolvedValue(0);
     dependencies.interpretationRepository.findDueRetries.mockResolvedValue([
@@ -1418,5 +1431,78 @@ describe(AiImageInterpretationService.name, () => {
       expect(dependencies.client.interpret).toHaveBeenCalledWith(Buffer.from('preview'), { model: config.model });
       expect(dependencies.interpretationRepository.claim).not.toHaveBeenCalled();
     });
+  });
+});
+
+// A delivery that completes, with geolocation on; `asset` replaces the default one.
+const completeInterpretation = (asset?: ReturnType<AssetFactory['build']>) => {
+  const { service, dependencies } = makeService();
+  const running = makeRunningAsset(service, dependencies);
+  if (asset) {
+    dependencies.assetJobRepository.getForGenerateThumbnailJob.mockResolvedValue(asset);
+  }
+  dependencies.client.interpret.mockResolvedValue({ result: {} as never });
+  dependencies.interpretationRepository.complete.mockResolvedValue(true);
+  dependencies.configRepository.getEnv.mockReturnValue({
+    aiImageInterpretation: config,
+    aiInterpretSearch: { enabled: false },
+    aiGeolocation: { enabled: true },
+  });
+  return { service, dependencies, asset: asset ?? running.asset };
+};
+
+// The interpretation hands the place name it found to the geolocation queue;
+// it never resolves anything itself and never fails because of it.
+describe('AI geolocation trigger', () => {
+  it('queues a geolocation attempt for an asset without coordinates', async () => {
+    const { service, dependencies, asset } = completeInterpretation();
+
+    await expect(service.handleInterpretation({ id: asset.id, runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.jobRepository.queue).toHaveBeenCalledWith({
+      name: JobName.AssetGeolocate,
+      data: { id: asset.id, source: 'interpretation', priority: AI_GEOLOCATION_PRIORITY.live },
+    });
+  });
+
+  it('queues nothing for an asset that already has coordinates', async () => {
+    const located = AssetFactory.from({ type: AssetType.Image, visibility: AssetVisibility.Timeline })
+      .exif({ latitude: 48.8566, longitude: 2.3522 })
+      .files([AssetFileType.Preview])
+      .build();
+    const { service, dependencies, asset } = completeInterpretation(located);
+
+    await expect(service.handleInterpretation({ id: asset.id, runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.jobRepository.queue).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: JobName.AssetGeolocate }),
+    );
+  });
+
+  it('queues nothing while geolocation is disabled', async () => {
+    const { service, dependencies, asset } = completeInterpretation();
+    dependencies.configRepository.getEnv.mockReturnValue({
+      aiImageInterpretation: config,
+      aiInterpretSearch: { enabled: false },
+      aiGeolocation: { enabled: false },
+    });
+
+    await expect(service.handleInterpretation({ id: asset.id, runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.jobRepository.queue).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: JobName.AssetGeolocate }),
+    );
+  });
+
+  it('never fails the interpretation when the geolocation attempt cannot be queued', async () => {
+    const { service, dependencies, asset } = completeInterpretation();
+    dependencies.jobRepository.queue.mockImplementation((item: { name: JobName }) =>
+      item.name === JobName.AssetGeolocate ? Promise.reject(new Error('queue unavailable')) : undefined,
+    );
+
+    await expect(service.handleInterpretation({ id: asset.id, runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.interpretationRepository.complete).toHaveBeenCalled();
+    expect(dependencies.logger.error).toHaveBeenCalledWith(`Failed to queue AI geolocation for ${asset.id}/${runKey}`);
   });
 });

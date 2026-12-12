@@ -149,6 +149,8 @@ describe(QueueService.name, () => {
         [QueueName.VideoCaptioning]: expected,
         [QueueName.VideoTranscription]: expected,
         [QueueName.TranscriptIndexSync]: expected,
+        [QueueName.OrientationSuggestion]: expected,
+        [QueueName.AiGeolocation]: expected,
       });
     });
   });

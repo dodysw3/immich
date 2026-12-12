@@ -452,6 +452,26 @@ export class JobRepository {
       case JobName.AssetInterpretationReconcile: {
         return { deduplication: { id: JobName.AssetInterpretationReconcile } };
       }
+      case JobName.AssetGeoGuess: {
+        // Don't let a queued automatic preview swallow an explicit request.
+        return { jobId: `geo-guess-${item.data.id}`, priority: 1, removeOnComplete: true, removeOnFail: true };
+      }
+      case JobName.AssetGeolocate: {
+        // Deduped by assetId (jobId) so a live trigger and a backfill cannot
+        // both hold the same asset; the tier rides BullMQ priority. Failed
+        // jobs are dropped rather than retained: a lingering failed job would
+        // permanently swallow every future queue attempt for that assetId.
+        return {
+          jobId: item.data.id,
+          priority: item.data.priority,
+          attempts: 3,
+          removeOnFail: true,
+          backoff: { type: 'exponential', delay: 10_000 },
+        };
+      }
+      case JobName.AssetGeolocationQueueAll: {
+        return { deduplication: { id: JobName.AssetGeolocationQueueAll } };
+      }
       case JobName.AssetOrientationSuggestion: {
         // Deduped by assetId so an upload trigger and a backfill cannot both
         // hold the same asset in flight; the tier rides BullMQ priority.

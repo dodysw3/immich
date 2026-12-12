@@ -49,6 +49,14 @@ const resetEnv = () => {
     'IMMICH_AI_AUDIO_EVENTS_THRESHOLD',
     'IMMICH_AI_AUDIO_EVENTS_MAX_DURATION_SEC',
     'IMMICH_AI_AUDIO_EVENTS_TIMEOUT_MS',
+    'IMMICH_AI_GEOLOCATION_ENABLED',
+    'IMMICH_AI_GEOLOCATION_MODE',
+    'IMMICH_AI_GEOLOCATION_MIN_CONFIDENCE',
+    'IMMICH_AI_GEOLOCATION_ALLOW_REGION',
+    'IMMICH_AI_GEOLOCATION_WIKIDATA_ENABLED',
+    'IMMICH_AI_GEOLOCATION_WIKIDATA_URL',
+    'IMMICH_AI_GEOLOCATION_WIKIDATA_TIMEOUT_MS',
+    'IMMICH_AI_GEOLOCATION_CONCURRENCY',
 
     'DB_URL',
     'DB_HOSTNAME',
@@ -268,6 +276,53 @@ describe('getEnv', () => {
     ])('should reject invalid Discord webhook URL %s', (value) => {
       process.env.IMMICH_AI_IMAGE_INTERPRETATION_DISCORD_WEBHOOK_URL = value;
       expect(() => getEnv()).toThrowError('Must be an HTTPS Discord webhook URL');
+    });
+  });
+
+  describe('ai geolocation', () => {
+    it('should use defaults', () => {
+      expect(getEnv().aiGeolocation).toEqual({
+        enabled: true,
+        mode: 'apply',
+        minConfidence: 'high',
+        allowRegion: false,
+        wikidata: { enabled: true, url: 'https://query.wikidata.org/sparql', timeoutMs: 20_000 },
+        concurrency: 2,
+      });
+    });
+
+    it('should treat empty values as unset', () => {
+      process.env.IMMICH_AI_GEOLOCATION_ENABLED = '';
+      process.env.IMMICH_AI_GEOLOCATION_MODE = '';
+      process.env.IMMICH_AI_GEOLOCATION_WIKIDATA_URL = '';
+
+      expect(getEnv().aiGeolocation).toMatchObject({ enabled: true, mode: 'apply' });
+      expect(getEnv().aiGeolocation.wikidata.url).toBe('https://query.wikidata.org/sparql');
+    });
+
+    it('should parse the settings', () => {
+      process.env.IMMICH_AI_GEOLOCATION_ENABLED = 'false';
+      process.env.IMMICH_AI_GEOLOCATION_MODE = 'preview';
+      process.env.IMMICH_AI_GEOLOCATION_MIN_CONFIDENCE = 'medium';
+      process.env.IMMICH_AI_GEOLOCATION_ALLOW_REGION = 'true';
+      process.env.IMMICH_AI_GEOLOCATION_WIKIDATA_ENABLED = 'false';
+      process.env.IMMICH_AI_GEOLOCATION_WIKIDATA_URL = 'https://query.example.org/sparql';
+      process.env.IMMICH_AI_GEOLOCATION_WIKIDATA_TIMEOUT_MS = '5000';
+      process.env.IMMICH_AI_GEOLOCATION_CONCURRENCY = '4';
+
+      expect(getEnv().aiGeolocation).toEqual({
+        enabled: false,
+        mode: 'preview',
+        minConfidence: 'medium',
+        allowRegion: true,
+        wikidata: { enabled: false, url: 'https://query.example.org/sparql', timeoutMs: 5000 },
+        concurrency: 4,
+      });
+    });
+
+    it('should reject an invalid mode', () => {
+      process.env.IMMICH_AI_GEOLOCATION_MODE = 'write';
+      expect(() => getEnv()).toThrowError('[IMMICH_AI_GEOLOCATION_MODE] Invalid option: expected one of');
     });
   });
 

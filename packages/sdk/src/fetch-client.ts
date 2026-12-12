@@ -5866,6 +5866,20 @@ export function dismissRotationSuggestion({ id, rotationSuggestionDismissDto }: 
     })));
 }
 /**
+ * Remove AI-inferred location
+ */
+export function removeAiGeolocation({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/remove`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
  * View asset thumbnail
  */
 export function viewAsset({ edited, id, key, size, slug }: {
@@ -9578,6 +9592,7 @@ export enum AssetJobName {
     RegenerateThumbnail = "regenerate-thumbnail",
     InterpretImage = "interpret-image",
     InterpretImagePublic = "interpret-image-public",
+    GeoGuess = "geo-guess",
     CaptionVideo = "caption-video",
     TranscodeVideo = "transcode-video"
 }
@@ -9677,7 +9692,8 @@ export enum QueueName {
     VideoFaceScan = "videoFaceScan",
     VideoCaptioning = "videoCaptioning",
     VideoTranscription = "videoTranscription",
-    TranscriptIndexSync = "transcriptIndexSync"
+    TranscriptIndexSync = "transcriptIndexSync",
+    AiGeolocation = "aiGeolocation"
 }
 export enum QueueCommand {
     Start = "start",

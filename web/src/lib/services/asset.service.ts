@@ -58,6 +58,7 @@ import {
   mdiInformationOutline,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
+  mdiMapMarkerQuestionOutline,
   mdiMotionPauseOutline,
   mdiMotionPlayOutline,
   mdiPlus,
@@ -490,6 +491,20 @@ export const getAssetActions = (
     onAction: () => handleRunAssetJob({ name: AssetJobName.InterpretImagePublic, assetIds: [asset.id] }),
   };
 
+  const GeoGuessJob: ActionItem = {
+    title: $t('geo_guess'),
+    icon: mdiMapMarkerQuestionOutline,
+    $if: () =>
+      isOwner &&
+      !sharedLink &&
+      asset.type === AssetTypeEnum.Image &&
+      !asset.isTrashed &&
+      (asset.visibility === AssetVisibility.Timeline || asset.visibility === AssetVisibility.Archive) &&
+      (asset.exifInfo?.latitude === undefined || asset.exifInfo.latitude === null) &&
+      (asset.exifInfo?.longitude === undefined || asset.exifInfo.longitude === null),
+    onAction: () => handleRunAssetJob({ name: AssetJobName.GeoGuess, assetIds: [asset.id] }),
+  };
+
   const TranscodeVideoJob: ActionItem = {
     title: $t('refresh_encoded_videos'),
     icon: mdiCogRefreshOutline,
@@ -522,6 +537,7 @@ export const getAssetActions = (
     SetProfilePicture,
     ViewInTimeline,
     ViewSimilar,
+    GeoGuessJob,
     OpenDocumentViewer,
     RefreshFacesJob,
     ScanVideoFacesJob,
@@ -745,6 +761,7 @@ const getAssetJobMessage = ($t: MessageFormatter, job: AssetJobName) => {
     [AssetJobName.RefreshFaces]: $t('refreshing_faces'),
     [AssetJobName.RefreshMetadata]: $t('refreshing_metadata'),
     [AssetJobName.RegenerateThumbnail]: $t('regenerating_thumbnails'),
+    [AssetJobName.GeoGuess]: $t('geo_guess_queued'),
     [AssetJobName.InterpretImage]: $t('interpreting_image'),
     [AssetJobName.InterpretImagePublic]: $t('interpreting_image_public'),
     [AssetJobName.TranscodeVideo]: $t('refreshing_encoded_video'),

@@ -926,6 +926,32 @@ describe(AssetService.name, () => {
       ]);
     });
 
+    it('should queue geo-guess only for owned photos missing coordinates', async () => {
+      const auth = authStub.admin;
+      const asset = AssetFactory.from({
+        ownerId: auth.user.id,
+        type: AssetType.Image,
+        visibility: AssetVisibility.Timeline,
+      }).build();
+      const env = mockEnvData({});
+      mocks.config.getEnv.mockReturnValue({ ...env, aiGeolocation: { ...env.aiGeolocation, enabled: true } });
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      const dto = { assetIds: [asset.id], name: AssetJobName.GEO_GUESS };
+      mocks.asset.getById.mockResolvedValueOnce({ ...getForAsset(asset), exifInfo: null });
+      await sut.run(auth, dto);
+      expect(mocks.job.queueAll).toHaveBeenCalledWith([
+        { name: JobName.AssetGeoGuess, data: { id: asset.id, ownerId: auth.user.id } },
+      ]);
+      const located = AssetFactory.from({ id: asset.id, ownerId: auth.user.id, type: AssetType.Image })
+        .exif({ latitude: 0, longitude: 0 })
+        .build();
+      mocks.asset.getById.mockResolvedValueOnce(getForAsset(located));
+      await expect(sut.run(auth, dto)).rejects.toThrow(BadRequestException);
+      mocks.asset.getById.mockResolvedValueOnce({ ...getForAsset(asset), ownerId: newUuid() });
+      await expect(sut.run(auth, dto)).rejects.toThrow(BadRequestException);
+      expect(mocks.job.queueAll).toHaveBeenCalledTimes(1);
+    });
+
     it('should run the image interpretation job at the interactive priority tier', async () => {
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set(['asset-1']));
 
@@ -1018,6 +1044,19 @@ describe(AssetService.name, () => {
       expect(mocks.asset.upsertMetadata).not.toHaveBeenCalled();
     });
 
+    it('should reject the server-managed AI geolocation key', async () => {
+      const asset = AssetFactory.create();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+
+      await expect(
+        sut.upsertMetadata(authStub.admin, asset.id, {
+          items: [{ key: AssetMetadataKey.AiGeolocationV1, value: { schemaVersion: 1, runs: {} } }],
+        }),
+      ).rejects.toThrowError('server-managed');
+
+      expect(mocks.asset.upsertMetadata).not.toHaveBeenCalled();
+    });
+
     it('should throw a bad request exception if duplicate keys are sent', async () => {
       const asset = AssetFactory.create();
       const items = [
@@ -1086,6 +1125,17 @@ describe(AssetService.name, () => {
 
       await expect(
         sut.deleteMetadataByKey(authStub.admin, asset.id, AssetMetadataKey.VideoAudioEventsV1),
+      ).rejects.toThrowError('server-managed');
+
+      expect(mocks.asset.deleteMetadataByKey).not.toHaveBeenCalled();
+    });
+
+    it('should reject the server-managed AI geolocation key', async () => {
+      const asset = AssetFactory.create();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+
+      await expect(
+        sut.deleteMetadataByKey(authStub.admin, asset.id, AssetMetadataKey.AiGeolocationV1),
       ).rejects.toThrowError('server-managed');
 
       expect(mocks.asset.deleteMetadataByKey).not.toHaveBeenCalled();

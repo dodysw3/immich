@@ -10,6 +10,7 @@ import {
   mdiClose,
   mdiCog,
   mdiContentDuplicate,
+  mdiCropRotate,
   mdiDatabaseOutline,
   mdiEarth,
   mdiFaceRecognition,
@@ -20,6 +21,7 @@ import {
   mdiFolderMove,
   mdiImageSearch,
   mdiLibraryShelves,
+  mdiMapMarkerPlus,
   mdiMicrophoneMessage,
   mdiOcr,
   mdiPause,
@@ -30,7 +32,6 @@ import {
   mdiSubtitles,
   mdiTable,
   mdiTagFaces,
-  mdiCropRotate,
   mdiTextSearch,
   mdiTrashCanOutline,
   mdiTrayFull,
@@ -252,6 +253,11 @@ export const asQueueItem = ($t: MessageFormatter, queue: { name: QueueName }): Q
       icon: mdiCropRotate,
       title: 'Orientation suggestions',
       subtitle: 'Suggest-only photo rotation detection (never auto-applied).',
+    },
+    [QueueName.AiGeolocation]: {
+      icon: mdiMapMarkerPlus,
+      title: $t('admin.ai_geolocation'),
+      subtitle: $t('admin.ai_geolocation_description'),
     },
   };
 
