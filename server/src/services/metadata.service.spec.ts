@@ -1954,6 +1954,41 @@ describe(MetadataService.name, () => {
       );
     });
 
+    it('should swap width/height for CIFF RAW images with only CanonRaw Rotation (no EXIF Orientation)', async () => {
+      const asset = AssetFactory.create({ originalFileName: 'CRW_4071.CRW' });
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mockReadTags({ ImageSize: '3072x2048', ImageWidth: 3072, ImageHeight: 2048, Rotation: 270 });
+
+      await sut.handleMetadataExtraction({ id: asset.id });
+      expect(mocks.asset.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          width: 2048,
+          height: 3072,
+        }),
+      );
+      expect(mocks.asset.upsertExif).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exif: expect.objectContaining({ exifImageWidth: 2048, exifImageHeight: 3072, orientation: null }),
+          lockedPropertiesBehavior: 'skip',
+        }),
+      );
+    });
+
+    it('should not swap dimensions for videos with a Rotation tag', async () => {
+      const asset = AssetFactory.create({ type: AssetType.Video });
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mocks.media.probe.mockResolvedValue(videoInfoStub.videoStream2160p);
+      mockReadTags({ Rotation: 90 });
+
+      await sut.handleMetadataExtraction({ id: asset.id });
+      expect(mocks.asset.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          width: 3840,
+          height: 2160,
+        }),
+      );
+    });
+
     it('should overwrite existing width/height for unedited assets', async () => {
       const asset = AssetFactory.create({ width: 1920, height: 1080, isEdited: false });
       mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));

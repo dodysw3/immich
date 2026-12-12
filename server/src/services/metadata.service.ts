@@ -213,6 +213,18 @@ export class MetadataService extends BaseService {
     ].includes(orientation);
   }
 
+  private isSidewards(type: AssetType, exifTags: ImmichTags): boolean {
+    if (exifTags.Orientation) {
+      return this.isOrientationSidewards(exifTags.Orientation);
+    }
+
+    // CIFF-based RAW formats (e.g. CRW) carry rotation only as CanonRaw:Rotation (90/270),
+    // with no EXIF Orientation tag — the raw ImageWidth/ImageHeight are sensor dimensions
+    // and stay landscape for portrait shots, which stretches them in the web viewer.
+    // Videos already get display dimensions from ffprobe, so the fallback is image-only.
+    return type === AssetType.Image && (exifTags.Rotation === 90 || exifTags.Rotation === 270);
+  }
+
   @OnJob({ name: JobName.AssetExtractMetadataQueueAll, queue: QueueName.MetadataExtraction })
   async handleQueueMetadataExtraction(job: JobOf<JobName.AssetExtractMetadataQueueAll>): Promise<JobStatus> {
     const { force } = job;
@@ -247,6 +259,8 @@ export class MetadataService extends BaseService {
     const dates = this.getDates(asset, exifTags, stats);
 
     const { width, height } = this.getImageDimensions(exifTags);
+    const isSidewards = this.isSidewards(asset.type, exifTags);
+    const [displayWidth, displayHeight] = isSidewards ? [height, width] : [width, height];
     let geo: ReverseGeocodeResult = { country: null, state: null, city: null },
       latitude: number | null = null,
       longitude: number | null = null;
@@ -277,8 +291,8 @@ export class MetadataService extends BaseService {
 
       // image/file
       fileSizeInByte: stats.size,
-      exifImageHeight: validate(height),
-      exifImageWidth: validate(width),
+      exifImageHeight: validate(displayHeight),
+      exifImageWidth: validate(displayWidth),
       orientation: validate(exifTags.Orientation)?.toString() ?? null,
       projectionType: exifTags.ProjectionType ? exifTags.ProjectionType.toUpperCase() : null,
       bitsPerSample: this.getBitsPerSample(exifTags),
@@ -365,9 +379,8 @@ export class MetadataService extends BaseService {
           }
         : undefined;
 
-    const isSidewards = exifTags.Orientation && this.isOrientationSidewards(exifTags.Orientation);
-    const assetWidth = validate(isSidewards ? height : width);
-    const assetHeight = validate(isSidewards ? width : height);
+    const assetWidth = validate(displayWidth);
+    const assetHeight = validate(displayHeight);
 
     const tasks = new Tasks();
 
