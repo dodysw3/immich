@@ -8,8 +8,9 @@ import {
   type AiGeolocationRun,
   type AiGeolocationRunStatus,
   type PlaceConfidence,
+  type ReviewGeoGuessDto,
 } from 'src/dtos/ai-geolocation.dto.js';
-import { AssetMetadataKey, AssetType, AssetVisibility, VectorIndex } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetType, AssetVisibility, VectorIndex } from 'src/enum.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { probes } from 'src/repositories/database.repository.js';
 import { DB } from 'src/schema/index.js';
@@ -143,13 +144,44 @@ export class AiGeolocationRepository {
     ownerId: string,
     runKey: string,
     written: NonNullable<AiGeolocationRun['written']>,
+    review?: Pick<ReviewGeoGuessDto, 'index' | 'action'>,
   ) {
     return this.db.transaction().execute(async (tx) => {
       await this.lock(tx, assetId);
       const document = await this.getLocked(tx, assetId);
       const run = document?.runs[runKey];
-      if (!document || !run?.resolution || Object.values(document.runs).some((other) => isVerdict(other.status))) {
+      if (!document || !run || Object.values(document.runs).some((other) => isVerdict(other.status))) {
         return false;
+      }
+      const now = new Date().toISOString();
+      if (review) {
+        const pin = run.candidates?.[review.index];
+        if (
+          !pin ||
+          pin.decision ||
+          run.status !== 'ambiguous' ||
+          run.source !== 'geo-guess' ||
+          Object.values(document.runs).some((other) => other.candidates?.length && other.resolvedAt > run.resolvedAt)
+        ) {
+          return false;
+        }
+        pin.reviewedAt = now;
+        pin.decision = review.action === 'accept' ? 'accepted' : 'rejected';
+        run.updatedAt = now;
+        if (review.action === 'accept') {
+          const { name, latitude, longitude, description } = pin;
+          run.resolution = run.model?.startsWith('visual-memory/')
+            ? {
+                provider: 'similar-photo',
+                matchRule: 'visual-memory',
+                kind: 'site',
+                name,
+                latitude,
+                longitude,
+                description,
+              }
+            : { provider: 'pi', kind: 'site', name, latitude, longitude, description };
+        }
       }
       const asset = await tx
         .selectFrom('asset')
@@ -181,12 +213,18 @@ export class AiGeolocationRepository {
       ) {
         return false;
       }
+      if (review?.action === 'reject') {
+        await this.save(tx, assetId, document);
+        return true;
+      }
+      if (!run.resolution) {
+        return false;
+      }
       const { latitude, longitude } = run.resolution;
       await new AssetRepository(tx).upsertExif({
         exif: { assetId, latitude, longitude, ...written },
         lockedPropertiesBehavior: 'skip',
       });
-      const now = new Date().toISOString();
       document.runs[runKey] = { ...run, status: 'applied', written, appliedAt: now, updatedAt: now, error: undefined };
       await this.save(tx, assetId, document);
       return true;
@@ -224,7 +262,7 @@ export class AiGeolocationRepository {
         .where('a.type', '=', AssetType.Image)
         .where('a.fileCreatedAt', '>=', new Date(takenAt.getTime() - windowMs))
         .where('a.fileCreatedAt', '<=', new Date(takenAt.getTime() + windowMs))
-        // Only the local matcher sees camera metadata and filenames, never Pi.
+        // Only the local matcher sees camera metadata, never Pi. Filenames are ignored.
         .where((eb) =>
           eb.or([
             eb(similarity, '>=', nearDuplicate.minSimilarity),
@@ -237,7 +275,6 @@ export class AiGeolocationRepository {
         )
         .select([
           'a.id',
-          'a.originalFileName',
           'e.make',
           'e.model',
           similarity.as('similarity'),
@@ -252,9 +289,20 @@ export class AiGeolocationRepository {
     );
   }
 
-  // Never pass sibling IDs, paths or free-form metadata to the agent.
   async getGeoGuessHints(id: string, ownerId: string, takenAt: Date) {
-    const located = (db: Kysely<DB>) => this.located(db, id, ownerId);
+    const located = (db: Kysely<DB>) =>
+      this.located(db, id, ownerId)
+        .leftJoin('asset_metadata as m', (join) =>
+          join.onRef('m.assetId', '=', 'a.id').on('m.key', '=', AssetMetadataKey.AiGeolocationV1),
+        )
+        .select([
+          'e.city',
+          'e.state',
+          'e.country',
+          sql<NonNullable<
+            AiGeolocationRun['resolution']
+          > | null>`jsonb_path_query_first(m.value, '$.runs.* ? (@.status == "applied").resolution')`.as('inferred'),
+        ]);
     const similar = this.db.transaction().execute(async (tx) => {
       const match = await tx
         .selectFrom('smart_search')
@@ -269,10 +317,19 @@ export class AiGeolocationRepository {
       return located(tx)
         .innerJoin('smart_search as s', 's.assetId', 'a.id')
         .where('a.type', '=', AssetType.Image)
-        .select(sql<number>`1 - (${distance})`.as('similarity'))
-        .where(distance, '<=', 0.15)
+        .leftJoin('asset_file as f', (join) =>
+          join.onRef('f.assetId', '=', 'a.id').on('f.type', '=', AssetFileType.Preview).on('f.isEdited', '=', false),
+        )
+        .select([
+          'f.path',
+          sql<number>`1 - (${distance})`.as('similarity'),
+          sql<boolean>`coalesce(jsonb_path_exists(m.value, '$.runs.* ? (@.status == "applied").candidates[*] ? (@.decision == "accepted")'), false)`.as(
+            'confirmed',
+          ),
+        ])
+        .where(distance, '<=', 0.25)
         .orderBy(distance)
-        .limit(10)
+        .limit(30)
         .execute();
     });
     // Bound each side separately so a burst can't hide the other side.
@@ -288,7 +345,16 @@ export class AiGeolocationRepository {
       .orderBy('a.fileCreatedAt', 'asc')
       .limit(10);
     const [look, earlier, later] = await Promise.all([similar, before.execute(), after.execute()]);
-    return { takenAt, SIMILAR_LOOK_LOCATION: look, SIMILAR_TIME_LOCATION: [...earlier, ...later] };
+    // Reuse the ANN search, but never feed reference paths or the lower-score
+    // retrieval tail to Pi. Only GPS/manual and owner-confirmed pins can vote.
+    const visualMemory = look.filter(
+      (row): row is typeof row & { path: string } => !!row.path && (!row.inferred || row.confirmed),
+    );
+    const similarLook = look
+      .filter(({ similarity }) => similarity >= 0.85)
+      .slice(0, 10)
+      .map(({ path: _path, confirmed: _confirmed, ...row }) => row);
+    return { takenAt, visualMemory, SIMILAR_LOOK_LOCATION: similarLook, SIMILAR_TIME_LOCATION: [...earlier, ...later] };
   }
 
   // The location-picker search's trigram predicates narrow with the GIN

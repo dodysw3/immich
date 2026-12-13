@@ -1,3 +1,4 @@
+import { createZodDto } from '@immich/nestjs-standard-schema/zod';
 import z from 'zod';
 import { latitudeSchema, longitudeSchema } from 'src/validation.js';
 
@@ -11,7 +12,9 @@ export type ResolvedPlaceKind = z.infer<typeof ResolvedPlaceKindSchema>;
 export const ResolvedPlaceSchema = z
   .object({
     provider: z.enum(['gazetteer', 'wikidata', 'pi', 'similar-photo']),
-    matchRule: z.enum(['near-duplicate', 'camera-sequence']).optional(),
+    matchRule: z.enum(['near-duplicate', 'camera-sequence', 'visual-memory']).optional(),
+    visualInliers: z.int().positive().optional(),
+    visualReferences: z.int().positive().optional(),
     similarity: z.number().meta({ format: 'double' }).optional(),
     timeDeltaSeconds: z.number().nonnegative().meta({ format: 'double' }).optional(),
     kind: ResolvedPlaceKindSchema,
@@ -68,6 +71,46 @@ const AiGeolocationCandidateSchema = z.object({
 });
 export type AiGeolocationCandidate = z.infer<typeof AiGeolocationCandidateSchema>;
 
+export const GeoGuessPinSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .refine((name) => name.toLowerCase() !== 'unknown'),
+  latitude: latitudeSchema,
+  longitude: longitudeSchema,
+  description: z.string().trim().min(1).max(1000),
+});
+
+export class ReviewGeoGuessDto extends createZodDto({
+  runKey: z.string().regex(/^[a-f0-9]{64}$/),
+  index: z.int().min(0).max(5),
+  action: z.enum(['accept', 'reject']),
+}) {}
+
+// Search evidence only: never a substitute for a resolved or reviewed pin.
+export const SkylineGeometrySchema = z.object({
+  latitude: latitudeSchema,
+  longitude: longitudeSchema,
+  fov: z.number().min(4).max(110).meta({ format: 'double' }),
+  heading: z.number().min(0).lt(360).meta({ format: 'double' }),
+  radiusMeters: z.int().min(30).max(1000),
+  rmsDegrees: z.number().min(0).max(2).meta({ format: 'double' }),
+  anchors: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(160),
+        source: z.string().min(1).max(500),
+        lat: latitudeSchema,
+        lon: longitudeSchema,
+        x: z.number().min(0).max(100).meta({ format: 'double' }),
+      }),
+    )
+    .min(3)
+    .max(10),
+});
+
 export const AiGeolocationRunSchema = z
   .object({
     status: AiGeolocationRunStatusSchema,
@@ -76,6 +119,16 @@ export const AiGeolocationRunSchema = z
     /** Why the manual job used Pi despite a high-confidence place name. */
     lookupFailure: z.string().optional(),
     model: z.string().optional(),
+    geometry: SkylineGeometrySchema.optional(),
+    candidates: z
+      .array(
+        GeoGuessPinSchema.extend({
+          decision: z.enum(['accepted', 'rejected']).optional(),
+          reviewedAt: z.iso.datetime({ offset: true }).optional(),
+        }),
+      )
+      .max(6)
+      .optional(),
     resolution: ResolvedPlaceSchema.optional(),
     /** `interpretation` = chained from a completed interpretation; `backfill` = library sweep. */
     source: z.enum(['interpretation', 'backfill', 'geo-guess']),

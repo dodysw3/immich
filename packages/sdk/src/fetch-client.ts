@@ -5865,6 +5865,27 @@ export function dismissRotationSuggestion({ id, rotationSuggestionDismissDto }: 
         body: rotationSuggestionDismissDto
     })));
 }
+export type ReviewGeoGuessDto = {
+    runKey: string;
+    index: number;
+    action: "accept" | "reject";
+};
+/**
+ * Review a Geo-guess candidate
+ */
+export function reviewGeoGuess({ id, reviewGeoGuessDto }: {
+    id: string;
+    reviewGeoGuessDto: ReviewGeoGuessDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/review`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: reviewGeoGuessDto
+    })));
+}
 /**
  * Remove AI-inferred location
  */

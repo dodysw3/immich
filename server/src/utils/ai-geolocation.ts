@@ -20,22 +20,19 @@ export const GEO_GUESS_MATCH_RULES = {
   cameraSequence: { minSimilarity: 0.75, windowMs: 30_000 },
 } as const;
 
-// Compare the final frame counter, not edit distance: 4099 and 4100 are
-// consecutive. Ignore RAW/JPEG extensions, but not a different naming series.
-const framePattern = /^([a-z_-](?:[a-z0-9_-]*[a-z_-])?)(\d{1,6})\.[a-z0-9]+$/;
-
+// Photos from one owner with the same EXIF make/model are treated as one
+// camera unit. There is no stored serial number, and original filenames are
+// routinely renamed ("holiday 023.jpg") or date-time based
+// ("20261202_160347.jpg"), so they must not gate a sequence match.
 export const sameCameraSequence = (
-  target: { originalFileName: string; exifInfo?: { make: string | null; model: string | null } | null },
-  sibling: { originalFileName: string; make: string | null; model: string | null },
+  target: { exifInfo?: { make: string | null; model: string | null } | null },
+  sibling: { make: string | null; model: string | null },
 ): boolean => {
   const make = target.exifInfo?.make?.trim().toLowerCase();
   const model = target.exifInfo?.model?.trim().toLowerCase();
-  if (!make || !model || make !== sibling.make?.trim().toLowerCase() || model !== sibling.model?.trim().toLowerCase()) {
-    return false;
-  }
-  const a = framePattern.exec(target.originalFileName.toLowerCase());
-  const b = framePattern.exec(sibling.originalFileName.toLowerCase());
-  return !!a && !!b && a[1] === b[1] && Math.abs(Number(a[2]) - Number(b[2])) <= 1;
+  return (
+    !!make && !!model && make === sibling.make?.trim().toLowerCase() && model === sibling.model?.trim().toLowerCase()
+  );
 };
 
 /**

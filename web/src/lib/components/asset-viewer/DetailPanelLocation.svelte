@@ -1,8 +1,14 @@
 <script lang="ts">
   import GeolocationPointPickerModal from '#lib/modals/GeolocationPointPickerModal.svelte';
-  import { findAppliedAiGeolocation, type AiGeolocationRun } from '#lib/utils/ai-geolocation.ts';
+  import { findAppliedAiGeolocation, pendingGeoGuesses, type AiGeolocationRun } from '#lib/utils/ai-geolocation.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
-  import { getAssetMetadataByKey, removeAiGeolocation, updateAsset, type AssetResponseDto } from '@immich/sdk';
+  import {
+    getAssetMetadataByKey,
+    removeAiGeolocation,
+    reviewGeoGuess,
+    updateAsset,
+    type AssetResponseDto,
+  } from '@immich/sdk';
   import { Icon, modalManager } from '@immich/ui';
   import { mdiClose, mdiMapMarkerOutline, mdiPencil } from '@mdi/js';
   import { t } from 'svelte-i18n';
@@ -44,6 +50,22 @@
   // applied run; a removed, superseded or overwritten location shows nothing.
   let aiLocation = $state<AiGeolocationRun | null>(null);
   let requestId = 0;
+  let candidates = $state<ReturnType<typeof pendingGeoGuesses>>([]);
+  let busy = $state(false);
+  const review = async (runKey: string, index: number, action: 'accept' | 'reject') => {
+    const id = asset.id;
+    busy = true;
+    try {
+      const updated = await reviewGeoGuess({ id, reviewGeoGuessDto: { runKey, index, action } });
+      if (asset.id === id) {
+        asset = updated;
+      }
+    } catch (error) {
+      handleError(error, $t('errors.unable_to_change_location'));
+    } finally {
+      busy = false;
+    }
+  };
 
   $effect(() => {
     const id = asset.id;
@@ -51,14 +73,19 @@
     const longitude = asset.exifInfo?.longitude;
     const currentRequest = ++requestId;
     aiLocation = null;
-    if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
+    candidates = [];
+    if (!isOwner && (latitude === null || latitude === undefined || longitude === null || longitude === undefined)) {
       return;
     }
 
     void getAssetMetadataByKey({ id, key: AI_GEOLOCATION_KEY })
       .then(({ value }) => {
         if (currentRequest === requestId) {
-          aiLocation = findAppliedAiGeolocation(value, latitude, longitude) ?? null;
+          if (typeof latitude === 'number' && typeof longitude === 'number') {
+            aiLocation = findAppliedAiGeolocation(value, latitude, longitude) ?? null;
+          } else if (isOwner) {
+            candidates = pendingGeoGuesses(value);
+          }
         }
       })
       .catch(() => {
@@ -67,7 +94,36 @@
   });
 </script>
 
-{#if asset.exifInfo?.country}
+{#if isOwner && candidates.length > 0}
+  <section class="py-3">
+    <h3 class="flex items-center gap-4 font-medium">
+      <Icon icon={mdiMapMarkerOutline} size="24" />{$t('geo_guess_candidates')}
+    </h3>
+    {#each candidates as pin (`${pin.runKey}:${pin.index}`)}
+      <div class="ms-10 mt-3 rounded-xl bg-subtle p-3 text-sm">
+        <p class="font-medium">{pin.name}</p>
+        <p class="mt-1 wrap-break-word opacity-80">{pin.description}</p>
+        <p class="mt-1 text-xs tabular-nums">{pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>
+        <div class="mt-2 flex gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            class="rounded-full bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            onclick={() => review(pin.runKey, pin.index, 'accept')}>{$t('accept')}</button
+          >
+          <button
+            type="button"
+            disabled={busy}
+            class="rounded-full px-3 py-1.5 hover:text-primary disabled:opacity-50"
+            onclick={() => review(pin.runKey, pin.index, 'reject')}>{$t('geo_guess_reject')}</button
+          >
+        </div>
+      </div>
+    {/each}
+  </section>
+{/if}
+
+{#if asset.exifInfo?.country || aiLocation}
   <button
     type="button"
     class="flex w-full place-items-start justify-between gap-4 py-4 text-start"
@@ -104,12 +160,25 @@
   </button>
 
   {#if aiLocation}
-    <div class="flex w-full items-center gap-2 ps-10 pb-4 text-sm" title={$t('ai_inferred_location')}>
+    <div class="flex w-full items-start gap-2 ps-10 pb-4 text-sm" title={$t('ai_inferred_location')}>
       <span class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
         {$t('ai_inferred')}
       </span>
       {#if aiLocation.resolution?.name}
-        <span class="truncate opacity-70">{aiLocation.resolution.name}</span>
+        {const { name, description } = $derived(aiLocation.resolution)}
+        {#if description}
+          <details class="group/place min-w-0 flex-1">
+            <summary
+              class="cursor-pointer truncate group-open/place:whitespace-normal hover:text-primary"
+              title={`${name}\n\n${description}`}
+            >
+              {name}
+            </summary>
+            <p class="mt-2 wrap-break-word whitespace-pre-wrap opacity-80" title="">{description}</p>
+          </details>
+        {:else}
+          <span class="truncate opacity-70" title={name}>{name}</span>
+        {/if}
       {/if}
       {#if isOwner}
         <button

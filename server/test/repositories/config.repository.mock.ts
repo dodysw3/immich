@@ -163,6 +163,9 @@ export const envData: EnvData = {
     concurrency: 2,
   },
 
+  // Off by default in tests so unrelated search assertions stay exact.
+  geocode: { enabled: false, url: 'https://nominatim.example.org/search', timeoutMs: 8000 },
+
   aiVideoCaptioning: {
     enabled: true,
     model: 'lfm3-omni-2b',

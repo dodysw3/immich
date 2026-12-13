@@ -1,4 +1,4 @@
-import { AssetMetadataKey, AssetVisibility } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetVisibility } from 'src/enum.js';
 import { AiGeolocationRepository } from 'src/repositories/ai-geolocation.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { AiGeolocationGazetteer } from 'src/services/ai-geolocation-gazetteer.js';
@@ -127,6 +127,22 @@ describe(AiGeolocationRepository.name, () => {
     await add(3, 6);
     const hidden = await add(0, 7);
     await db.updateTable('asset').set({ visibility: AssetVisibility.Hidden }).where('id', '=', hidden.id).execute();
+    await db
+      .insertInto('asset_file')
+      .values([nearby, exact, hidden].map(({ id }) => ({ assetId: id, type: AssetFileType.Preview, path: id })))
+      .execute();
+    const memory = await sut.getGeoGuessHints(target.id, user.id, takenAt);
+    expect(memory.visualMemory.map((row) => row.path)).toEqual([nearby.id]);
+    expect(memory.SIMILAR_LOOK_LOCATION[0]).not.toHaveProperty('path');
+    await sut.record(exact.id, runKey, {
+      ...previewRun(),
+      source: 'geo-guess',
+      status: 'applied',
+      resolution: { ...resolution, provider: 'pi' },
+      candidates: [{ ...resolution, description: 'owner review', decision: 'accepted' }],
+    });
+    const verified = await sut.getGeoGuessHints(target.id, user.id, takenAt);
+    expect(verified.visualMemory.map((row) => row.path)).toContain(exact.id);
     const matches = await sut.getGeoGuessMatches(target.id, user.id, takenAt);
     expect(matches).toMatchObject([
       {
@@ -143,7 +159,7 @@ describe(AiGeolocationRepository.name, () => {
     expect(noEmbedding.SIMILAR_LOOK_LOCATION).toEqual([]);
   });
 
-  it('returns camera and filename evidence for moderately similar frames only within 30 seconds', async () => {
+  it('returns camera evidence for moderately similar frames only within 30 seconds', async () => {
     const { ctx, db, sut } = await setup();
     const { user } = await ctx.newUser();
     const takenAt = new Date('2010-11-28T16:00:16Z');
@@ -168,7 +184,8 @@ describe(AiGeolocationRepository.name, () => {
     const sibling = await add('CRW_4069.jpg', -30);
     await add('CRW_4071.CRW', 31);
     const matches = await sut.getGeoGuessMatches(target.id, user.id, takenAt);
-    expect(matches).toMatchObject([{ id: sibling.id, originalFileName: 'CRW_4069.jpg', ...camera }]);
+    expect(matches).toMatchObject([{ id: sibling.id, ...camera }]);
+    expect(matches[0]).not.toHaveProperty('originalFileName');
     expect(matches[0].similarity).toBeCloseTo(0.8);
     const hints = await sut.getGeoGuessHints(target.id, user.id, takenAt);
     expect(hints.SIMILAR_TIME_LOCATION).toHaveLength(2);
@@ -198,6 +215,42 @@ describe(AiGeolocationRepository.name, () => {
     expect(
       await db.selectFrom('asset_exif').selectAll().where('assetId', '=', asset.id).executeTakeFirst(),
     ).toMatchObject({ latitude: 0, longitude: 0 });
+  });
+
+  it('reviews only pending pins and commits the selected one with provenance', async () => {
+    const { ctx, db, sut } = await setup();
+    const { user } = await ctx.newUser();
+    const {
+      asset: { id },
+    } = await ctx.newAsset({ ownerId: user.id });
+    const candidates = [1, 2].map((latitude) => ({
+      name: `Branch ${latitude}`,
+      latitude,
+      longitude: 0,
+      description: 'Listing',
+    }));
+    await sut.record(id, runKey, {
+      source: 'geo-guess',
+      status: 'ambiguous',
+      resolvedAt: new Date().toISOString(),
+      candidates,
+    });
+    const accept = (index: number) => sut.applyIfEmpty(id, user.id, runKey, {}, { action: 'accept', index });
+    expect(await sut.applyIfEmpty(id, user.id, runKey, {}, { action: 'reject', index: 0 })).toBe(true);
+    expect(await accept(0)).toBe(false);
+    expect(await accept(2)).toBe(false);
+    expect(await accept(1)).toBe(true);
+    expect(await accept(1)).toBe(false);
+    const doc = await sut.get(id);
+    expect(doc?.runs[runKey]).toMatchObject({
+      status: 'applied',
+      resolution: { name: 'Branch 2', provider: 'pi' },
+      candidates: [{ decision: 'rejected' }, { decision: 'accepted' }],
+    });
+    expect(await db.selectFrom('asset_exif').selectAll().where('assetId', '=', id).executeTakeFirst()).toMatchObject({
+      latitude: 2,
+      longitude: 0,
+    });
   });
 
   describe('gazetteer candidates', () => {

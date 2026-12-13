@@ -264,6 +264,12 @@ export const EnvSchema = z
       (value) => (value === '' ? undefined : value),
       z.coerce.number().int().min(1).optional(),
     ),
+    IMMICH_GEOCODE_FALLBACK_ENABLED: z.preprocess((value) => (value === '' ? undefined : value), stringBool.optional()),
+    IMMICH_GEOCODE_URL: z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional()),
+    IMMICH_GEOCODE_TIMEOUT_MS: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.coerce.number().int().min(1).optional(),
+    ),
     IMMICH_AI_INTERPRET_SEARCH_ENABLED: stringBool.optional(),
     IMMICH_AI_INTERPRET_SEARCH_URL: z.string().url().optional(),
     IMMICH_AI_INTERPRET_SEARCH_API_KEY: z.preprocess(

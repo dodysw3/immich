@@ -10,29 +10,38 @@ import {
 
 describe('sameCameraSequence', () => {
   const camera = { make: 'Canon', model: 'EOS 300D' };
+  // Same owner + same make/model is one camera unit; filenames never gate.
   it.each([
-    ['CRW_4069.CRW', 'crw_4069.jpg', true],
-    ['IMG_4100.JPG', 'IMG_4099.CR2', true],
-    ['DSC0099.ARW', 'DSC0100.JPG', true],
-    ['IMG_4069.JPG', 'IMG_4071.JPG', false],
-    ['IMG_4069.JPG', 'DSC_4070.JPG', false],
-    ['4069.JPG', '4070.JPG', false],
-    ['IMG_20261128.jpg', 'IMG_20261129.jpg', false],
-    ['IMG_4069.JPG', 'IMG_4069-edited.JPG', false],
-  ])('compares %s with %s by frame number', (name, siblingName, expected) => {
-    expect(
-      sameCameraSequence(
-        { originalFileName: name, exifInfo: camera },
-        { originalFileName: siblingName, make: ' CANON ', model: 'eos 300d' },
-      ),
-    ).toBe(expected);
+    ['CRW_4069.CRW', 'crw_4069.jpg'],
+    ['IMG_4100.JPG', 'IMG_4099.CR2'],
+    ['DSC0099.ARW', 'DSC0100.JPG'],
+    ['IMG_4069.JPG', 'IMG_4071.JPG'],
+    ['IMG_4069.JPG', 'DSC_4070.JPG'],
+    ['4069.JPG', '4070.JPG'],
+    ['IMG_20261128.jpg', 'IMG_20261129.jpg'],
+    ['IMG_4069.JPG', 'IMG_4069-edited.JPG'],
+    ['holiday 023.jpg', 'holiday 024.jpg'],
+    ['20261202_160347.jpg', '20261202_160348.jpg'],
+    ['renamed.jpg', 'also-renamed.jpg'],
+  ])('matches %s with %s on camera alone, ignoring filenames', () => {
+    expect(sameCameraSequence({ exifInfo: camera }, { make: ' CANON ', model: 'eos 300d' })).toBe(true);
   });
 
-  it('requires camera information on both photos', () => {
-    const originalFileName = 'IMG_4069.JPG';
-    expect(sameCameraSequence({ originalFileName }, { originalFileName, ...camera })).toBe(false);
-    const blank = { make: ' ', model: 'EOS 300D' };
-    expect(sameCameraSequence({ originalFileName, exifInfo: blank }, { originalFileName, ...blank })).toBe(false);
+  it.each([
+    [{ make: 'Other', model: 'EOS 300D' }, camera],
+    [{ make: 'Canon', model: 'Other' }, camera],
+    [{ make: null, model: 'EOS 300D' }, camera],
+    [{ make: 'Canon', model: null }, camera],
+    [{ make: ' ', model: 'EOS 300D' }, camera],
+    [camera, { make: ' ', model: 'EOS 300D' }],
+    [camera, { make: 'Canon', model: null }],
+  ])('requires matching nonempty camera information on both photos: %j', (targetCamera, siblingCamera) => {
+    expect(sameCameraSequence({ exifInfo: targetCamera }, siblingCamera)).toBe(false);
+  });
+
+  it('requires camera information on the target', () => {
+    expect(sameCameraSequence({}, camera)).toBe(false);
+    expect(sameCameraSequence({ exifInfo: null }, camera)).toBe(false);
   });
 });
 

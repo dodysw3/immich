@@ -17,7 +17,7 @@ import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { AiGeolocationResolver } from 'src/services/ai-geolocation-resolver.js';
 import { WikidataLookupError } from 'src/services/ai-geolocation-wikidata.client.js';
 import { AiGeolocationService, selectGeolocationAttempt } from 'src/services/ai-geolocation.service.js';
-import { runGeoGuess } from 'src/services/geo-guess.client.js';
+import { matchVisualMemory, runGeoGuess } from 'src/services/geo-guess.client.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { getForAsset } from 'test/mappers.js';
 
@@ -248,6 +248,7 @@ describe('manual geo-guess', () => {
     const { sut, dependencies: d } = makeService({ mode: 'preview' });
     d.assetRepository.getById.mockResolvedValue(photo);
     vi.mocked(runGeoGuess).mockReset();
+    vi.mocked(matchVisualMemory).mockReset();
     return { sut, d };
   };
 
@@ -334,6 +335,20 @@ describe('manual geo-guess', () => {
     expect(runGeoGuess).not.toHaveBeenCalled();
   });
 
+  it('reuses a same-camera sibling regardless of filenames', async () => {
+    const { sut, d } = setup();
+    d.geolocationRepository.getGeoGuessMatches.mockResolvedValue([
+      { ...sequence, originalFileName: 'holiday 999.jpg' },
+    ]);
+    await sut.handleGeoGuess(job);
+    expect(d.geolocationRepository.record.mock.calls[0][2].resolution).toMatchObject({
+      matchRule: 'camera-sequence',
+      similarity: sequence.similarity,
+      timeDeltaSeconds: 10,
+    });
+    expect(runGeoGuess).not.toHaveBeenCalled();
+  });
+
   it('accepts the 75% and 30-second boundaries together', async () => {
     const { sut, d } = setup();
     d.geolocationRepository.getGeoGuessMatches.mockResolvedValue([
@@ -352,8 +367,6 @@ describe('manual geo-guess', () => {
     { model: 'Other' },
     { model: null },
     { make: null },
-    { originalFileName: 'CRW_4068.CRW' },
-    { originalFileName: 'IMG_4069.CRW' },
     { similarity: 0.7499 },
     { fileCreatedAt: new Date('2010-11-28T16:00:46.001Z') },
   ])('falls back to interpretation when the sequence check fails: %j', async (changes) => {
@@ -406,6 +419,75 @@ describe('manual geo-guess', () => {
     expect(d.websocketRepository.clientSend).toHaveBeenCalled();
   });
 
+  const reference = {
+    ...match,
+    path: 'other.jpg',
+    confirmed: false,
+    city: 'Jakarta',
+    state: null,
+    country: null,
+    inliers: 130,
+    ratio: 0.86,
+    coverage: 0.43,
+  };
+  const withMemory = () => {
+    const { sut, d } = setup();
+    d.interpretationRepository.get.mockResolvedValue(null);
+    d.geolocationRepository.getGeoGuessHints.mockResolvedValue({
+      visualMemory: [reference],
+      SIMILAR_LOOK_LOCATION: [],
+      SIMILAR_TIME_LOCATION: [],
+    });
+    return { sut, d };
+  };
+  it('uses independent time-separated visual matches without Pi', async () => {
+    const { sut, d } = withMemory();
+    vi.mocked(matchVisualMemory).mockResolvedValue([
+      reference,
+      { ...reference, path: 'another.jpg', fileCreatedAt: new Date('2021-12-01') },
+    ]);
+    expect(await sut.handleGeoGuess(job)).toBe(JobStatus.Success);
+    expect(d.geolocationRepository.record.mock.calls[0][2].resolution).toMatchObject({
+      matchRule: 'visual-memory',
+      provider: 'similar-photo',
+      visualReferences: 2,
+      visualInliers: 130,
+      latitude: reference.latitude,
+    });
+    expect(d.geolocationRepository.applyIfEmpty).toHaveBeenCalledOnce();
+    expect(runGeoGuess).not.toHaveBeenCalled();
+  });
+  it('requires owner review for a single scene or burst', async () => {
+    const { sut, d } = withMemory();
+    vi.mocked(matchVisualMemory).mockResolvedValue([reference, { ...reference, path: 'another.jpg' }]);
+    await sut.handleGeoGuess(job);
+    expect(d.geolocationRepository.record.mock.calls[0][2]).toMatchObject({
+      status: 'ambiguous',
+      candidates: [{ name: 'Jakarta', longitude: reference.longitude }],
+    });
+    expect(d.geolocationRepository.applyIfEmpty).not.toHaveBeenCalled();
+    expect(runGeoGuess).not.toHaveBeenCalled();
+  });
+  it('falls through on conflicting locations or matcher failure without exposing paths to Pi', async () => {
+    const { sut, d } = withMemory();
+    vi.mocked(matchVisualMemory)
+      .mockResolvedValueOnce([reference, { ...reference, latitude: 5 }])
+      .mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(runGeoGuess).mockResolvedValue({
+      model: 'm',
+      place: 'Unknown',
+      confidence: 'Unknown',
+      latitude: null,
+      longitude: null,
+      reason: 'unknown',
+    });
+    await sut.handleGeoGuess(job);
+    await sut.handleGeoGuess(job);
+    expect(runGeoGuess).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(vi.mocked(runGeoGuess).mock.calls)).not.toContain('other.jpg');
+    expect(d.geolocationRepository.applyIfEmpty).not.toHaveBeenCalled();
+  });
+
   it('uses the preview and both hints for a weak interpretation', async () => {
     const { sut, d } = setup();
     d.interpretationRepository.get.mockResolvedValue(interpretation({ name: 'Tokyo', confidence: 'medium' }));
@@ -432,6 +514,28 @@ describe('manual geo-guess', () => {
       }),
     );
     expect(d.geolocationRepository.applyIfEmpty).toHaveBeenCalled();
+  });
+
+  it('records possible branches for review without applying a coarse guess', async () => {
+    const { sut, d } = setup();
+    d.interpretationRepository.get.mockResolvedValue(null);
+    const candidates = [{ name: 'Branch', latitude: 1, longitude: 2, description: 'Listing' }];
+    vi.mocked(runGeoGuess).mockResolvedValue({
+      model: 'm',
+      place: 'Hospital',
+      confidence: 'City/Region Only',
+      latitude: null,
+      longitude: null,
+      reason: 'Several branches',
+      candidates,
+    });
+    expect(await sut.handleGeoGuess(job)).toBe(JobStatus.Success);
+    expect(d.geolocationRepository.record).toHaveBeenCalledWith(
+      ASSET_ID,
+      expect.any(String),
+      expect.objectContaining({ status: 'ambiguous', candidates }),
+    );
+    expect(d.geolocationRepository.applyIfEmpty).not.toHaveBeenCalled();
   });
 
   it('keeps separate failures and never applies coarse results or agent errors', async () => {

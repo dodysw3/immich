@@ -8,6 +8,7 @@ import type {
   AiGeolocationRunStatus,
   PlaceConfidence,
   ResolvedPlace,
+  ReviewGeoGuessDto,
 } from 'src/dtos/ai-geolocation.dto.js';
 import { AiInterpretationDocument, type AiInterpretationRun } from 'src/dtos/ai-image-interpretation.dto.js';
 import { AssetResponseDto, mapAsset } from 'src/dtos/asset-response.dto.js';
@@ -36,7 +37,7 @@ import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { AiGeolocationResolver, type PlaceResolution } from 'src/services/ai-geolocation-resolver.js';
 import { WikidataLookupError } from 'src/services/ai-geolocation-wikidata.client.js';
-import { runGeoGuess } from 'src/services/geo-guess.client.js';
+import { matchVisualMemory, runGeoGuess } from 'src/services/geo-guess.client.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { requireAccess } from 'src/utils/access.js';
 import {
@@ -113,7 +114,7 @@ type GeoGuessMatches = Awaited<ReturnType<AiGeolocationRepository['getGeoGuessMa
 // Only one hop: an inferred copy must not seed another copy down a timeline.
 export const selectGeoGuessMatch = (
   matches: GeoGuessMatches,
-  target: Pick<AssetWithExif, 'fileCreatedAt' | 'originalFileName' | 'exifInfo'>,
+  target: Pick<AssetWithExif, 'fileCreatedAt' | 'exifInfo'>,
 ): ResolvedPlace | undefined => {
   const { nearDuplicate, cameraSequence } = GEO_GUESS_MATCH_RULES;
   const deltaMs = (match: GeoGuessMatches[number]) =>
@@ -151,6 +152,39 @@ export const selectGeoGuessMatch = (
     matchRule: best.similarity >= nearDuplicate.minSimilarity ? 'near-duplicate' : 'camera-sequence',
   };
 };
+
+type VisualMatches = Awaited<ReturnType<typeof matchVisualMemory>>;
+
+// A geographically consistent set of local correspondences is stronger than
+// CLIP resemblance. A burst, RAW/JPEG pair or a lone view still needs review.
+export function selectVisualMemory(matches: VisualMatches, rejected: { latitude: number; longitude: number }[]) {
+  const ranked = matches
+    .filter((row) => Math.abs(row.latitude) <= 90 && Math.abs(row.longitude) <= 180 && (!row.inferred || row.confirmed))
+    .toSorted((a, b) => b.inliers * b.coverage * b.ratio - a.inliers * a.coverage * a.ratio);
+  const best = ranked[0];
+  if (!best || ranked.some((row) => !isSamePlace(best, row)) || rejected.some((pin) => isSamePlace(best, pin))) {
+    return;
+  }
+  const { latitude, longitude, similarity, inferred, inliers } = best;
+  const label = [best.city, best.state, best.country].filter(Boolean).join(', ');
+  const name = (inferred && isSamePlace(best, inferred) ? inferred.name : label || 'Matching photo').slice(0, 300);
+  const description = `Visual memory: ${ranked.length} matching photo(s). ${inliers} aligned details across ${Math.round(best.coverage * 100)}% of the frame in the strongest match.`;
+  const pin = { name, latitude, longitude, description };
+  const times = ranked.map((row) => row.fileCreatedAt.getTime());
+  if (Math.max(...times) - Math.min(...times) < 60_000) {
+    return { candidate: pin };
+  }
+  const resolution: ResolvedPlace = {
+    ...pin,
+    provider: 'similar-photo',
+    kind: 'site',
+    matchRule: 'visual-memory',
+    similarity,
+    visualReferences: ranked.length,
+    visualInliers: inliers,
+  };
+  return { resolution };
+}
 
 type AssetWithExif = NonNullable<Awaited<ReturnType<AssetRepository['getById']>>>;
 type ResolutionFailure = Exclude<PlaceResolution, { outcome: 'resolved' }>;
@@ -265,38 +299,99 @@ export class AiGeolocationService {
       }
       if (!run.resolution) {
         if (run.lookupFailure) {
-          this.logger.log(`Geo-guess ${id}: place lookup ${run.lookupFailure}, falling back to Pi`);
+          this.logger.log(`Geo-guess ${id}: place lookup ${run.lookupFailure}, checking visual memory`);
         }
         const preview = getAssetFile(asset.files ?? [], AssetFileType.Preview, { isEdited: false });
         if (!preview) {
           throw new Error('Generated preview is unavailable');
         }
-        const hints = await this.geolocationRepository.getGeoGuessHints(id, ownerId, asset.fileCreatedAt);
-        this.logger.log(
-          `Geo-guess ${id}: starting Pi (look=${hints.SIMILAR_LOOK_LOCATION.length}, time=${hints.SIMILAR_TIME_LOCATION.length})`,
+        const { visualMemory, ...hints } = await this.geolocationRepository.getGeoGuessHints(
+          id,
+          ownerId,
+          asset.fileCreatedAt,
         );
-        const result = await runGeoGuess(preview.path, {
-          ...hints,
-          INTERPRETED_PLACE: run.candidate?.name,
-        });
-        run.model = result.model;
-        if (
-          result.confidence !== 'Exact' ||
-          result.latitude === null ||
-          result.longitude === null ||
-          result.place.toLowerCase() === 'unknown'
-        ) {
-          run.status = result.confidence === 'City/Region Only' ? 'too_coarse' : 'unresolved';
-          throw new Error(`${result.confidence}: ${result.reason}`);
+        if (visualMemory?.length) {
+          const rejected = Object.values(document?.runs ?? {}).flatMap(
+            (previous) => previous.candidates?.filter((pin) => pin.decision === 'rejected') ?? [],
+          );
+          this.logger.log(`Geo-guess ${id}: checking ${visualMemory.length} visual memory references`);
+          const matches = await matchVisualMemory(preview.path, visualMemory).catch(() => {
+            this.logger.warn(`Geo-guess ${id}: local visual matcher unavailable, falling back to Pi`);
+            return [];
+          });
+          const memory = selectVisualMemory(matches, rejected);
+          if (memory) {
+            run.model = 'visual-memory/sift-ransac-v1';
+          }
+          if (memory?.candidate) {
+            await this.geolocationRepository.record(id, key, {
+              ...run,
+              status: 'ambiguous',
+              candidates: [memory.candidate],
+              error: 'Visual memory needs confirmation from another capture time.',
+            });
+            this.logger.log(`Geo-guess completed ${id}: visual memory candidate awaiting review`);
+            await this.notifyLocationChange(id, ownerId, 'geo-guess').catch((error) =>
+              this.logger.warn(`Geo-guess notification failed for ${id}: ${describeError(error)}`),
+            );
+            return JobStatus.Success;
+          }
+          if (memory?.resolution) {
+            run.resolution = memory.resolution;
+            this.logger.log(
+              `Geo-guess ${id}: visual memory verified ${matches.length} references, ${memory.resolution.visualInliers} inliers`,
+            );
+          }
         }
-        run.resolution = {
-          provider: 'pi',
-          kind: 'site',
-          name: result.place,
-          latitude: result.latitude,
-          longitude: result.longitude,
-          description: result.reason,
-        };
+        if (!run.resolution) {
+          this.logger.log(
+            `Geo-guess ${id}: starting Pi (look=${hints.SIMILAR_LOOK_LOCATION.length}, time=${hints.SIMILAR_TIME_LOCATION.length})`,
+          );
+          const result = await runGeoGuess(preview.path, {
+            ...hints,
+            INTERPRETED_PLACE: run.candidate?.name,
+            camera: exif?.model && exif.focalLength ? { model: exif.model, focalLength: exif.focalLength } : undefined,
+          });
+          run.model = result.model;
+          if (result.geometry) {
+            run.geometry = result.geometry;
+            this.logger.log(
+              `Geo-guess ${id}: skyline fit (${result.geometry.anchors.length} anchors, radius=${result.geometry.radiusMeters}m, rms=${result.geometry.rmsDegrees}°)`,
+            );
+          }
+          if (
+            result.confidence !== 'Exact' ||
+            result.latitude === null ||
+            result.longitude === null ||
+            result.place.toLowerCase() === 'unknown'
+          ) {
+            if (result.candidates?.length) {
+              await this.geolocationRepository.record(id, key, {
+                ...run,
+                status: 'ambiguous',
+                candidates: result.candidates,
+                error: result.reason,
+              });
+              this.logger.log(`Geo-guess completed ${id}: ${result.candidates.length} candidates awaiting review`);
+              try {
+                await this.notifyLocationChange(id, ownerId, 'geo-guess');
+              } catch (error) {
+                this.logger.warn(`Geo-guess notification failed for ${id}: ${describeError(error)}`);
+              }
+              return JobStatus.Success;
+            }
+            run.status = result.confidence === 'City/Region Only' ? 'too_coarse' : 'unresolved';
+            throw new Error(`${result.confidence}: ${result.reason}`);
+          }
+          run.resolution = {
+            provider: 'pi',
+            kind: 'site',
+            name: result.place,
+            latitude: result.latitude,
+            longitude: result.longitude,
+            description: result.reason,
+          };
+        }
       }
       await this.geolocationRepository.record(id, key, { ...run, status: 'preview' });
       if (!(await this.applyResolution(asset, key, run.resolution, 'geo-guess'))) {
@@ -474,6 +569,31 @@ export class AiGeolocationService {
     }
   }
 
+  async review(auth: AuthDto, id: string, dto: ReviewGeoGuessDto): Promise<AssetResponseDto> {
+    await requireAccess(this.accessRepository, { auth, permission: Permission.AssetUpdate, ids: [id] });
+    const asset = await this.assetRepository.getById(id, { exifInfo: true });
+    if (!asset || asset.ownerId !== auth.user.id) {
+      throw new BadRequestException('Only the owner can review locations');
+    }
+    const { index, runKey, action } = dto;
+    const document = await this.geolocationRepository.get(id);
+    const pin = document?.runs[runKey]?.candidates?.[index];
+    if (!pin || pin.decision) {
+      throw new BadRequestException('Location candidate unavailable');
+    }
+    const written = action === 'accept' ? await this.reverseGeocode(pin) : {};
+    if (!(await this.geolocationRepository.applyIfEmpty(id, asset.ownerId, runKey, written, { index, action }))) {
+      throw new BadRequestException('Candidate or location changed or locked');
+    }
+    this.logger.log(`Geo-guess ${id}: ${action} candidate ${index} of ${runKey}`);
+    if (action === 'accept') {
+      await this.notifyLocationChange(id, asset.ownerId, 'geo-guess');
+    } else {
+      this.resourceRepository.send({ userIds: [asset.ownerId], changed: [Resource.asset({ id })] });
+    }
+    return this.updatedAsset(auth, id);
+  }
+
   async remove(auth: AuthDto, id: string): Promise<AssetResponseDto> {
     // works while the feature is disabled: a location it applied must always be removable
     await requireAccess(this.accessRepository, { auth, permission: Permission.AssetUpdate, ids: [id] });
@@ -502,6 +622,10 @@ export class AiGeolocationService {
     );
     await this.notifyLocationChange(id, asset.ownerId, 'interpretation');
 
+    return this.updatedAsset(auth, id);
+  }
+
+  private async updatedAsset(auth: AuthDto, id: string) {
     const [updated] = await this.assetRepository.getByIdsWithAllRelationsButStacks([id], auth.user.id);
     if (!updated) {
       throw new BadRequestException('Asset not found');
@@ -544,6 +668,11 @@ export class AiGeolocationService {
 
   // Writes a recorded resolution to the asset, without locking it and without
   // touching the sidecar, then marks the run applied.
+  private async reverseGeocode({ latitude, longitude }: Pick<ResolvedPlace, 'latitude' | 'longitude'>) {
+    const geo = await this.mapRepository.reverseGeocode({ latitude, longitude });
+    return { city: geo.city ?? undefined, state: geo.state ?? undefined, country: geo.country ?? undefined };
+  }
+
   private async applyResolution(
     asset: AssetWithExif,
     runKey: string,
@@ -559,10 +688,7 @@ export class AiGeolocationService {
       return false;
     }
 
-    const { latitude, longitude } = resolution;
-    // names the reverse geocoder does not return are left as they are
-    const geo = await this.mapRepository.reverseGeocode({ latitude, longitude });
-    const written = { city: geo.city ?? undefined, state: geo.state ?? undefined, country: geo.country ?? undefined };
+    const written = await this.reverseGeocode(resolution);
     if (!(await this.geolocationRepository.applyIfEmpty(asset.id, asset.ownerId, runKey, written))) {
       return false;
     }

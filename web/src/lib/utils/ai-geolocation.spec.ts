@@ -1,9 +1,19 @@
-import { findAppliedAiGeolocation } from '#lib/utils/ai-geolocation.ts';
+import { findAppliedAiGeolocation, pendingGeoGuesses } from '#lib/utils/ai-geolocation.ts';
 
 const TOKYO = { name: 'Tokyo', latitude: 35.6895, longitude: 139.6917 };
 const runKey = 'a'.repeat(64);
 
 const document = (runs: Record<string, unknown>) => ({ schemaVersion: 1, runs });
+
+describe('pendingGeoGuesses', () => {
+  it('keeps the original index after rejection and does not revive older choices', () => {
+    const older = { status: 'ambiguous', resolvedAt: '2026-01-01', candidates: [TOKYO] };
+    const rejected = { ...TOKYO, decision: 'rejected' };
+    const latest = { ...older, resolvedAt: '2026-01-02', candidates: [rejected, TOKYO] };
+    expect(pendingGeoGuesses(document({ older, [runKey]: latest }))).toEqual([{ ...TOKYO, index: 1, runKey }]);
+    expect(pendingGeoGuesses(document({ older, [runKey]: { ...latest, candidates: [rejected] } }))).toEqual([]);
+  });
+});
 
 describe('findAppliedAiGeolocation', () => {
   it('should find the applied run whose coordinates the asset carries', () => {

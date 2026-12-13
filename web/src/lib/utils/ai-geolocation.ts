@@ -4,9 +4,38 @@
 // anything further away is a location of the asset's own.
 const SAME_LOCATION_DEGREES = 0.0005;
 
+export type GeoGuessCandidate = {
+  name: string;
+  description: string;
+  latitude: number;
+  longitude: number;
+  decision?: 'accepted' | 'rejected';
+};
+
 export type AiGeolocationRun = {
+  candidates?: GeoGuessCandidate[];
+  resolvedAt?: string;
   status?: string;
-  resolution?: { name?: string; latitude?: number; longitude?: number };
+  resolution?: { name?: string; description?: string; latitude?: number; longitude?: number };
+};
+
+export const pendingGeoGuesses = (value: Record<string, unknown>) => {
+  const runs = Object.entries((value.runs ?? {}) as Record<string, AiGeolocationRun>);
+  if (runs.some(([, run]) => ['removed', 'superseded', 'applied'].includes(run?.status ?? ''))) {
+    return [];
+  }
+  const latest = runs
+    .filter(([, run]) => run?.status === 'ambiguous' && Array.isArray(run.candidates) && run.candidates.length > 0)
+    .sort(([, a], [, b]) => (b.resolvedAt ?? '').localeCompare(a.resolvedAt ?? ''))[0];
+  if (!latest) {
+    return [];
+  }
+  const [runKey, run] = latest;
+  return (run.candidates ?? []).flatMap((pin, index) =>
+    pin && !pin.decision && Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude)
+      ? { ...pin, index, runKey }
+      : [],
+  );
 };
 
 /**

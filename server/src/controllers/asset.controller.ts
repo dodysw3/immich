@@ -16,6 +16,7 @@ import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { parseCookie } from 'cookie';
 import type { Request } from 'express';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
+import { ReviewGeoGuessDto } from 'src/dtos/ai-geolocation.dto.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
 import {
   AssetBulkDeleteDto,
@@ -115,6 +116,22 @@ export class AssetController {
     @Body() dto?: RotationSuggestionDismissDto,
   ): Promise<RotationSuggestionResponseDto> {
     return this.orientationSuggestionService.dismiss(auth, id, dto);
+  }
+
+  @Post(':id/ai-geolocation/review')
+  @Authenticated({ permission: Permission.AssetUpdate })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Review a Geo-guess candidate',
+    description: 'Accept or reject one saved location candidate as the asset owner.',
+    history: new HistoryBuilder().added('v3.5.0'),
+  })
+  reviewGeoGuess(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Body() dto: ReviewGeoGuessDto,
+  ): Promise<AssetResponseDto> {
+    return this.aiGeolocationService.review(auth, id, dto);
   }
 
   @Post(':id/ai-geolocation/remove')

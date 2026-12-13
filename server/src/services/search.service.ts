@@ -25,6 +25,7 @@ import {
 import { AssetOrder, AssetVisibility, Permission } from 'src/enum.js';
 import { AssetSearchScope } from 'src/repositories/search.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import { searchNominatim } from 'src/services/geocode.client.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
 import { getMyPartnerIds } from 'src/utils/asset.util.js';
 import { isSmartSearchEnabled } from 'src/utils/misc.js';
@@ -42,7 +43,24 @@ export class SearchService extends BaseService {
 
   async searchPlaces(dto: SearchPlacesDto): Promise<PlacesResponseDto[]> {
     const places = await this.searchRepository.searchPlaces(dto.name);
-    return places.map((place) => mapPlaces(place));
+    if (places.length > 0) {
+      return places.map((place) => mapPlaces(place));
+    }
+
+    // The offline gazetteer only knows populated places ≥500 residents, so
+    // POIs (mosques, malls, …) and small districts fall through to Nominatim.
+    const { geocode } = this.configRepository.getEnv();
+    if (!geocode?.enabled) {
+      return [];
+    }
+    try {
+      return await searchNominatim(dto.name, geocode);
+    } catch (error) {
+      this.logger.warn(
+        `Place-name fallback search for "${dto.name}" failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
   }
 
   async getExploreData(auth: AuthDto) {

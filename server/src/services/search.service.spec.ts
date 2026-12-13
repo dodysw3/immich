@@ -3,15 +3,19 @@ import { beforeEach, vitest } from 'vitest';
 import { mapAsset } from 'src/dtos/asset-response.dto.js';
 import { SearchSuggestionType } from 'src/dtos/search.dto.js';
 import { AssetVisibility } from 'src/enum.js';
+import { searchNominatim } from 'src/services/geocode.client.js';
 import { SearchService } from 'src/services/search.service.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { authStub } from 'test/fixtures/auth.stub.js';
 import { getForAsset } from 'test/mappers.js';
+import { mockEnvData } from 'test/repositories/config.repository.mock.js';
 import { newUuid } from 'test/small.factory.js';
 import { ServiceMocks, newTestService } from 'test/utils.js';
 
 vitest.useFakeTimers();
+
+vi.mock('src/services/geocode.client.js', () => ({ searchNominatim: vi.fn() }));
 
 describe(SearchService.name, () => {
   let sut: SearchService;
@@ -63,6 +67,41 @@ describe(SearchService.name, () => {
 
       await sut.searchPlaces({ name: 'place' });
       expect(mocks.search.searchPlaces).toHaveBeenCalledWith('place');
+      expect(searchNominatim).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to the geocode service when the local gazetteer is empty', async () => {
+      const geocode = { enabled: true, url: 'https://nominatim.example.org/search', timeoutMs: 8000 };
+      mocks.config.getEnv.mockReturnValue(mockEnvData({ geocode }));
+      mocks.search.searchPlaces.mockResolvedValue([]);
+      const remote = [{ name: 'Masjid Raya Pondok Indah', latitude: -6.26, longitude: 106.78 }];
+      vi.mocked(searchNominatim).mockResolvedValue(remote);
+
+      const places = await sut.searchPlaces({ name: 'Masjid Pondok Indah' });
+
+      expect(places).toEqual(remote);
+      expect(searchNominatim).toHaveBeenCalledWith('Masjid Pondok Indah', geocode);
+    });
+
+    it('should not call the geocode service when disabled', async () => {
+      mocks.search.searchPlaces.mockResolvedValue([]);
+
+      const places = await sut.searchPlaces({ name: 'place' });
+
+      expect(places).toEqual([]);
+      expect(searchNominatim).not.toHaveBeenCalled();
+    });
+
+    it('should swallow geocode failures', async () => {
+      mocks.config.getEnv.mockReturnValue(
+        mockEnvData({ geocode: { enabled: true, url: 'https://nominatim.example.org/search', timeoutMs: 8000 } }),
+      );
+      mocks.search.searchPlaces.mockResolvedValue([]);
+      vi.mocked(searchNominatim).mockRejectedValue(new Error('HTTP 503'));
+
+      const places = await sut.searchPlaces({ name: 'place' });
+
+      expect(places).toEqual([]);
     });
   });
 

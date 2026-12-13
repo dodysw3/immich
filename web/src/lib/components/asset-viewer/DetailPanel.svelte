@@ -266,7 +266,7 @@
         </div>
       {/if}
 
-      <DetailPanelLocation {isOwner} {asset} />
+      <DetailPanelLocation {isOwner} bind:asset />
     </div>
   </section>
 

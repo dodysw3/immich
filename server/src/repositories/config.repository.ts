@@ -208,6 +208,15 @@ export interface EnvData {
     concurrency: number;
   };
 
+  // Place-name → coordinate fallback for the Add-Location search, used only
+  // when the offline geodata_places gazetteer returns nothing. Default is the
+  // public Nominatim endpoint (usage policy: ≤1 request/second, attribution).
+  geocode: {
+    enabled: boolean;
+    url: string;
+    timeoutMs: number;
+  };
+
   // Speech-transcript search lane (pure SQL over transcript passages); the flag
   // gates the public search mode so the rollout can enable it separately from
   // transcription inference and indexing.
@@ -668,6 +677,12 @@ const getEnv = (): EnvData => {
         timeoutMs: dto.IMMICH_AI_GEOLOCATION_WIKIDATA_TIMEOUT_MS || 20_000,
       },
       concurrency: dto.IMMICH_AI_GEOLOCATION_CONCURRENCY || 2,
+    },
+
+    geocode: {
+      enabled: dto.IMMICH_GEOCODE_FALLBACK_ENABLED ?? true,
+      url: dto.IMMICH_GEOCODE_URL || 'https://nominatim.openstreetmap.org/search',
+      timeoutMs: dto.IMMICH_GEOCODE_TIMEOUT_MS || 8000,
     },
 
     // Experimental video captioning via the local LFM3-Omni-2B lane (:51902).
