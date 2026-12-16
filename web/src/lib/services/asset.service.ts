@@ -426,15 +426,17 @@ export const getAssetActions = (
   const ViewInTimeline: ActionItem = {
     title: $t('view_in_timeline'),
     icon: mdiImageSearch,
-    $if: () => isOwner && asset.visibility !== AssetVisibility.Locked && !asset.isArchived && !asset.isTrashed,
-    onAction: () => goto(Route.photos({ at: asset.stackPrimaryAssetId ?? asset.id })),
+    $if: () => isOwner && asset.visibility !== AssetVisibility.Locked && !asset.isTrashed,
+    onAction: () =>
+      asset.isArchived
+        ? goto(Route.archive({ at: asset.id }))
+        : goto(Route.photos({ at: asset.stackPrimaryAssetId ?? asset.id })),
   };
 
   const ViewSimilar: ActionItem = {
     title: $t('view_similar_photos'),
     icon: mdiCompare,
-    $if: () =>
-      asset.visibility !== AssetVisibility.Locked && !asset.isArchived && !asset.isTrashed && smartSearchEnabled,
+    $if: () => asset.visibility !== AssetVisibility.Locked && !asset.isTrashed && smartSearchEnabled,
     onAction: () => goto(Route.search({ queryAssetId: asset.stackPrimaryAssetId ?? asset.id })),
   };
 
