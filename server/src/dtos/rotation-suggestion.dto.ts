@@ -7,7 +7,13 @@ export type RotationSuggestionStatus = z.infer<typeof RotationSuggestionStatusSc
 export const RotationModelTierSchema = z.enum(['fast', 'balanced']);
 export type RotationModelTier = z.infer<typeof RotationModelTierSchema>;
 
-const RotationAngleSchema = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
+// Integer rotation classes. Declared as a refined integer (not a literal
+// union) because the fork's patchOpenAPI validator rejects number schemas
+// without a declared format, and union-of-literals emits branches it cannot
+// satisfy.
+const RotationAngleSchema = z.int().refine((value) => [0, 90, 180, 270].includes(value), {
+  message: 'Rotation must be one of the supported rotation classes (0, 90, 180 or 270 degrees)',
+});
 
 const RotationSuggestionRunSchema = z
   .object({
@@ -16,7 +22,12 @@ const RotationSuggestionRunSchema = z
     // An abstaining run has no rotation class — abstention must never be
     // representable as a fifth rotation value.
     predictedRotation: RotationAngleSchema.nullable().describe('Suggested rotation in degrees clockwise'),
-    confidence: z.number().min(0).max(1).meta({ format: 'double' }).describe('Model confidence of the snapped rotation class'),
+    confidence: z
+      .number()
+      .min(0)
+      .max(1)
+      .meta({ format: 'double' })
+      .describe('Model confidence of the snapped rotation class'),
     abstain: z.boolean().describe('True when the model (or the confidence threshold) declined to suggest'),
     status: RotationSuggestionStatusSchema.describe('Lifecycle status of this suggestion run'),
     startedAt: z.iso.datetime({ offset: true }),
@@ -54,12 +65,17 @@ export type RotationSuggestionDocument = z.infer<typeof RotationSuggestionDocume
 const RotationSuggestionResponseSchema = z
   .object({
     assetId: z.uuidv4().describe('Asset the suggestion belongs to'),
-    runKey: z.string().regex(/^[a-f0-9]{64}$/).describe('Content-hashed identity of the run'),
+    runKey: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .describe('Content-hashed identity of the run'),
     model: z.string().min(1),
     tier: RotationModelTierSchema,
     status: RotationSuggestionStatusSchema,
     abstain: z.boolean(),
-    predictedRotation: RotationAngleSchema.nullable().describe('Suggested rotation in degrees clockwise (null when abstaining)'),
+    predictedRotation: RotationAngleSchema.nullable().describe(
+      'Suggested rotation in degrees clockwise (null when abstaining)',
+    ),
     confidence: z.number().min(0).max(1).meta({ format: 'double' }),
     startedAt: z.iso.datetime({ offset: true }),
     finishedAt: z.iso.datetime({ offset: true }),
@@ -76,7 +92,11 @@ export class RotationSuggestionListResponseDto extends createZodDto(RotationSugg
 
 const RotationSuggestionDismissDtoSchema = z
   .object({
-    runKey: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Target a specific run; defaults to the latest run'),
+    runKey: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional()
+      .describe('Target a specific run; defaults to the latest run'),
   })
   .default({})
   .meta({ id: 'RotationSuggestionDismissDto' });

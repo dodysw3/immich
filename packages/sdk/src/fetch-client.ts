@@ -1320,7 +1320,7 @@ export type RotationSuggestionResponseDto = {
     finishedAt: string;
     model: string;
     /** Suggested rotation in degrees clockwise (null when abstaining) */
-    predictedRotation: (0 | 90 | 180 | 270) | null;
+    predictedRotation: number | null;
     /** Content-hashed identity of the run */
     runKey: string;
     startedAt: string;
@@ -1526,6 +1526,11 @@ export type UpdateAssetDto = {
     rating?: number | null;
     visibility?: AssetVisibility;
 };
+export type ReviewGeoGuessDto = {
+    action: Action;
+    index: number;
+    runKey: string;
+};
 export type AudioStreamResponseDto = {
     /** Audio bitrate in bits per second */
     bitrate?: number | null;
@@ -1557,22 +1562,8 @@ export type VideoStreamResponseDto = {
     profile?: number | null;
 };
 export type AvMetadataResponseDto = {
-    audioStream?: (AudioStreamResponseDto) | null;
-    videoStream?: (VideoStreamResponseDto) | null;
-};
-export type VideoTranscriptSegmentResponseDto = {
-    /** Segment end offset in milliseconds */
-    endMs: number;
-    /** Segment start offset in milliseconds */
-    startMs: number;
-    /** Transcribed speech text */
-    text: string;
-};
-export type VideoTranscriptResponseDto = {
-    /** Detected language code (ISO 639-1), if known */
-    language?: string | null;
-    /** Ordered speech transcript segments */
-    segments: VideoTranscriptSegmentResponseDto[];
+    audioStream?: AudioStreamResponseDto | null;
+    videoStream?: VideoStreamResponseDto | null;
 };
 export type CropParameters = {
     /** Height of the crop */
@@ -1657,6 +1648,20 @@ export type RotationSuggestionDismissDto = {
     /** Target a specific run; defaults to the latest run */
     runKey?: string;
 };
+export type VideoTranscriptSegmentResponseDto = {
+    /** Segment end offset in milliseconds */
+    endMs: number;
+    /** Segment start offset in milliseconds */
+    startMs: number;
+    /** Transcribed speech text */
+    text: string;
+};
+export type VideoTranscriptResponseDto = {
+    /** Detected language code (ISO 639-1), if known */
+    language?: string | null;
+    /** Ordered speech transcript segments */
+    segments: VideoTranscriptSegmentResponseDto[];
+};
 export type VideoFaceDto = {
     assetFaceId: string | null;
     /** Timestamp of the representative frame */
@@ -1701,7 +1706,7 @@ export type VideoFaceRunDto = {
 export type VideoFacesResponseDto = {
     faces: VideoFaceDto[];
     /** Latest scan run, null when never scanned */
-    run: (VideoFaceRunDto) | null;
+    run: VideoFaceRunDto | null;
 };
 export type SignUpDto = {
     /** User email */
@@ -2102,6 +2107,7 @@ export type QueueResponseLegacyDto = {
     queueStatus: QueueStatusLegacyDto;
 };
 export type QueuesResponseLegacyDto = {
+    aiGeolocation: QueueResponseLegacyDto;
     aiInterpretSearch: QueueResponseLegacyDto;
     backgroundTask: QueueResponseLegacyDto;
     backupDatabase: QueueResponseLegacyDto;
@@ -2546,7 +2552,7 @@ export type PersonAssetsResponseDto = {
         recognizedAt: string;
         /** Is resized */
         resized?: boolean;
-        stack?: (AssetStackResponseDto) | null;
+        stack?: AssetStackResponseDto | null;
         tags?: TagResponseDto[];
         /** Thumbhash for thumbnail generation (base64) also used as the c query param for thumbnail cache busting. */
         thumbhash: string | null;
@@ -3824,6 +3830,8 @@ export type TimeBucketAssetResponseDto = {
     isFavorite: boolean[];
     /** Array indicating whether each asset is an image (false for videos) */
     isImage: boolean[];
+    /** Array indicating whether each asset is a PDF document */
+    isPdf: boolean[];
     /** Array indicating whether each asset is in the trash */
     isTrashed: boolean[];
     /** Array of latitude coordinates extracted from EXIF GPS data */
@@ -5646,6 +5654,36 @@ export function updateAsset({ id, updateAssetDto }: {
     })));
 }
 /**
+ * Remove AI-inferred location
+ */
+export function removeAiGeolocation({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/remove`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Review a Geo-guess candidate
+ */
+export function reviewGeoGuess({ id, reviewGeoGuessDto }: {
+    id: string;
+    reviewGeoGuessDto: ReviewGeoGuessDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/review`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: reviewGeoGuessDto
+    })));
+}
+/**
  * Download asset with face labels
  */
 export function downloadAssetAnnotated({ id, layers }: {
@@ -5671,24 +5709,6 @@ export function getAssetAvMetadata({ id }: {
         status: 200;
         data: AvMetadataResponseDto;
     }>(`/assets/${encodeURIComponent(id)}/av-metadata`, {
-        ...opts
-    }));
-}
-/**
- * Retrieve video speech transcript
- */
-export function getAssetTranscript({ id, key, slug }: {
-    id: string;
-    key?: string;
-    slug?: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: VideoTranscriptResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/transcript${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
         ...opts
     }));
 }
@@ -5865,41 +5885,6 @@ export function dismissRotationSuggestion({ id, rotationSuggestionDismissDto }: 
         body: rotationSuggestionDismissDto
     })));
 }
-export type ReviewGeoGuessDto = {
-    runKey: string;
-    index: number;
-    action: "accept" | "reject";
-};
-/**
- * Review a Geo-guess candidate
- */
-export function reviewGeoGuess({ id, reviewGeoGuessDto }: {
-    id: string;
-    reviewGeoGuessDto: ReviewGeoGuessDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/review`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: reviewGeoGuessDto
-    })));
-}
-/**
- * Remove AI-inferred location
- */
-export function removeAiGeolocation({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/remove`, {
-        ...opts,
-        method: "POST"
-    }));
-}
 /**
  * View asset thumbnail
  */
@@ -5917,6 +5902,24 @@ export function viewAsset({ edited, id, key, size, slug }: {
         edited,
         key,
         size,
+        slug
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Retrieve video speech transcript
+ */
+export function getAssetTranscript({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: VideoTranscriptResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/transcript${QS.query(QS.explode({
+        key,
         slug
     }))}`, {
         ...opts
@@ -9637,6 +9640,10 @@ export enum AssetTypeEnum {
     Audio = "AUDIO",
     Other = "OTHER"
 }
+export enum Action {
+    Accept = "accept",
+    Reject = "reject"
+}
 export enum AssetEditAction {
     Crop = "crop",
     Rotate = "rotate",
@@ -9781,6 +9788,9 @@ export enum JobName {
     AssetInterpretImage = "AssetInterpretImage",
     AssetInterpretImagePublic = "AssetInterpretImagePublic",
     AssetInterpretationReconcile = "AssetInterpretationReconcile",
+    AssetGeolocate = "AssetGeolocate",
+    AssetGeoGuess = "AssetGeoGuess",
+    AssetGeolocationQueueAll = "AssetGeolocationQueueAll",
     AssetOrientationSuggestion = "AssetOrientationSuggestion",
     AssetOrientationSuggestionQueueAll = "AssetOrientationSuggestionQueueAll",
     AiInterpretSearchSync = "AiInterpretSearchSync",
@@ -9796,6 +9806,7 @@ export enum JobName {
     DatabaseBackup = "DatabaseBackup",
     FacialRecognitionQueueAll = "FacialRecognitionQueueAll",
     FacialRecognition = "FacialRecognition",
+    VideoFaceRematch = "VideoFaceRematch",
     FileDelete = "FileDelete",
     FileMigrationQueueAll = "FileMigrationQueueAll",
     LibraryDeleteCheck = "LibraryDeleteCheck",
@@ -9849,7 +9860,8 @@ export enum JobName {
 }
 export enum Branch {
     Dense = "dense",
-    Lexical = "lexical"
+    Lexical = "lexical",
+    Exact = "exact"
 }
 export enum SearchOrderField {
     FileCreatedAt = "fileCreatedAt",

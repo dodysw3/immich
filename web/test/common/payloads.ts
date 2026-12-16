@@ -373,6 +373,7 @@ const queues = (): ResponseOf<'getQueuesLegacy'> => ({
   workflow: idleQueue(),
   imageInterpretation: idleQueue(),
   imageInterpretationPublic: idleQueue(),
+  aiGeolocation: idleQueue(),
   aiInterpretSearch: idleQueue(),
   videoFaceScan: idleQueue(),
   videoCaptioning: idleQueue(),

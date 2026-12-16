@@ -3,6 +3,7 @@
   import { findAppliedAiGeolocation, pendingGeoGuesses, type AiGeolocationRun } from '#lib/utils/ai-geolocation.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
   import {
+    Action,
     getAssetMetadataByKey,
     removeAiGeolocation,
     reviewGeoGuess,
@@ -52,7 +53,7 @@
   let requestId = 0;
   let candidates = $state<ReturnType<typeof pendingGeoGuesses>>([]);
   let busy = $state(false);
-  const review = async (runKey: string, index: number, action: 'accept' | 'reject') => {
+  const review = async (runKey: string, index: number, action: Action) => {
     const id = asset.id;
     busy = true;
     try {
@@ -109,13 +110,13 @@
             type="button"
             disabled={busy}
             class="rounded-full bg-blue-700 px-3 py-1.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-            onclick={() => review(pin.runKey, pin.index, 'accept')}>{$t('accept')}</button
+            onclick={() => review(pin.runKey, pin.index, Action.Accept)}>{$t('accept')}</button
           >
           <button
             type="button"
             disabled={busy}
             class="rounded-full px-3 py-1.5 hover:text-primary disabled:opacity-50"
-            onclick={() => review(pin.runKey, pin.index, 'reject')}>{$t('geo_guess_reject')}</button
+            onclick={() => review(pin.runKey, pin.index, Action.Reject)}>{$t('geo_guess_reject')}</button
           >
         </div>
       </div>
