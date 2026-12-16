@@ -30,6 +30,7 @@ export type TimelineAsset = {
   isTrashed: boolean;
   isVideo: boolean;
   isImage: boolean;
+  isPdf: boolean;
   stack: AssetStackResponseDto | null;
   duration: number | null;
   projectionType: string | null;

@@ -161,6 +161,10 @@ export const toTimelineAsset = (unknownAsset: AssetResponseDto | TimelineAsset):
     isTrashed: assetResponse.isTrashed,
     isVideo: assetResponse.type === AssetTypeEnum.Video,
     isImage: assetResponse.type === AssetTypeEnum.Image,
+    // Mirrors the server's pdf.repository isPdfAsset rule: only OTHER-typed
+    // .pdf files have pdf_document rows, so only those can open the document
+    // viewer without a 404.
+    isPdf: assetResponse.type === AssetTypeEnum.Other && assetResponse.originalMimeType === 'application/pdf',
     stack: assetResponse.stack || null,
     duration: assetResponse.duration || null,
     projectionType: assetResponse.exifInfo?.projectionType || null,

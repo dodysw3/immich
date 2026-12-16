@@ -99,7 +99,7 @@ delete from "asset_metadata"
 where
   "assetId" = $1
   and "key" = $2
-commit
+rollback
 
 -- AssetRepository.getByDayOfYear
 with
@@ -387,6 +387,8 @@ with
       asset."isFavorite"
       and asset."ownerId" = $1 as "isFavorite",
       asset.type = 'IMAGE' as "isImage",
+      asset.type = 'OTHER'
+      and lower(asset."originalFileName") like '%.pdf' as "isPdf",
       asset."deletedAt" is not null as "isTrashed",
       "asset"."livePhotoVideoId",
       extract(
@@ -473,6 +475,7 @@ with
       coalesce(array_agg("visibility"), '{}') as "visibility",
       coalesce(array_agg("isFavorite"), '{}') as "isFavorite",
       coalesce(array_agg("isImage"), '{}') as "isImage",
+      coalesce(array_agg("isPdf"), '{}') as "isPdf",
       coalesce(array_agg("isTrashed"), '{}') as "isTrashed",
       coalesce(array_agg("livePhotoVideoId"), '{}') as "livePhotoVideoId",
       coalesce(array_agg("fileCreatedAt"), '{}') as "fileCreatedAt",
@@ -619,10 +622,7 @@ declare offline_check no scroll cursor for (
     and "asset"."isOffline" = $2
     and "asset"."isExternal" = $3
 )
-fetch 10000
-from
-  offline_check
-commit
+rollback
 
 -- AssetRepository.filterNewExternalAssetPaths
 select

@@ -18,7 +18,13 @@
   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { deleteAssets } from '#lib/utils/actions.ts';
-  import { archiveAssets, getNextAsset, getPreviousAsset, navigateToAsset } from '#lib/utils/asset-utils.ts';
+  import {
+    archiveAssets,
+    getNextAsset,
+    getPreviousAsset,
+    navigateToAsset,
+    openAssetOrDocument,
+  } from '#lib/utils/asset-utils.ts';
   import { moveFocus } from '#lib/utils/focus-util.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
   import { getJustifiedLayoutFromAssets } from '#lib/utils/layout-utils.ts';
@@ -662,7 +668,7 @@
                 onOpenTranscriptionMatch(asset.id, transcriptionMatch.selected);
                 return;
               }
-              void navigateToAsset(asset);
+              void openAssetOrDocument(currentAsset);
             }}
             onSelect={() => handleSelectAssets(currentAsset)}
             onPreview={assetInteraction.selectionActive ? () => void navigateToAsset(asset) : undefined}

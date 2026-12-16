@@ -1371,6 +1371,7 @@ export class MockData {
       isFavorite: bucket.map((asset) => asset.isFavorite),
       isTrashed: bucket.map((asset) => asset.isTrashed),
       isImage: bucket.map((asset) => asset.type === AssetTypeEnum.Image),
+      isPdf: bucket.map((asset) => asset.originalMimeType === 'application/pdf'),
       duration: bucket.map((asset) => asset.duration),
       projectionType: bucket.map((asset) => asset.exifInfo?.projectionType ?? null),
       livePhotoVideoId: bucket.map((asset) => asset.livePhotoVideoId ?? null),

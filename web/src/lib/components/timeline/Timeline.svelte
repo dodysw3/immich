@@ -23,6 +23,7 @@
   import { assetsSnapshot } from '#lib/managers/timeline-manager/utils.svelte.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
+  import { openAssetOrDocument } from '#lib/utils/asset-utils.ts';
   import { isAssetViewerRoute, navigate } from '#lib/utils/navigation.ts';
   import { getTimes, type ScrubberListener } from '#lib/utils/timeline-util.ts';
   import { type AlbumResponseDto, type PersonResponseDto, type UserResponseDto } from '@immich/sdk';
@@ -556,7 +557,7 @@
       assetSelectHandler(timelineManager, asset, assets, groupTitle);
       return;
     }
-    void navigate({ targetRoute: 'current', assetId: asset.id });
+    void openAssetOrDocument(asset);
   };
 </script>
 

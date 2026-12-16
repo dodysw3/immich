@@ -6,6 +6,7 @@ import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { getDownloadInfoMutation } from '#lib/queries/download.query.ts';
+import { Route } from '#lib/route.ts';
 import { locale } from '#lib/stores/preferences.store.ts';
 import { downloadUrlPost } from '#lib/utils.ts';
 import { getByteUnitString } from '#lib/utils/byte-units.ts';
@@ -28,6 +29,7 @@ import { toastManager } from '@immich/ui';
 import { DateTime } from 'luxon';
 import { t } from 'svelte-i18n';
 import { get } from 'svelte/store';
+import { goto } from '$app/navigation';
 import { handleError } from './handle-error';
 
 export const downloadArchive = async (fileName: string, options: Omit<DownloadInfoDto, 'archiveSize'>) => {
@@ -386,4 +388,18 @@ export const navigateToAsset = async (targetAsset: AssetResponseDto | undefined 
 
   await navigate({ targetRoute: 'current', assetId: targetAsset.id });
   return true;
+};
+
+// Opens an asset from a grid click: owned, non-trashed PDF documents go to the
+// document viewer (the /documents route is owner-scoped server-side); anything
+// else opens the standard asset viewer overlay on the current page.
+export const openAssetOrDocument = async (asset: Pick<TimelineAsset, 'id' | 'ownerId' | 'isTrashed' | 'isPdf'>) => {
+  const authUser = authManager.authenticated ? authManager.user : undefined;
+  const isOwnedPdf = asset.isPdf && authUser?.id === asset.ownerId && !asset.isTrashed;
+  if (isOwnedPdf) {
+    await goto(Route.viewDocument({ id: asset.id }));
+    return;
+  }
+
+  await navigate({ targetRoute: 'current', assetId: asset.id });
 };

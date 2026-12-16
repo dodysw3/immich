@@ -192,6 +192,7 @@ export class TimelineMonth {
         visibility: bucketAssets.visibility[i],
         isFavorite: bucketAssets.isFavorite[i],
         isImage: bucketAssets.isImage[i],
+        isPdf: bucketAssets.isPdf[i],
         isTrashed: bucketAssets.isTrashed[i],
         isVideo: !bucketAssets.isImage[i],
         livePhotoVideoId: bucketAssets.livePhotoVideoId[i],
