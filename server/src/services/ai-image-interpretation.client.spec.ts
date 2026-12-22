@@ -299,9 +299,9 @@ describe(AiImageInterpretationClient.name, () => {
     });
   });
 
-  it('attributes a routing meta-model request to the model named in the response body', async () => {
+  it('attributes the run to the model the endpoint reports as serving it', async () => {
     // openrouter/free picks a concrete model per request; the body's `model` is
-    // the only honest attribution.
+    // the honest attribution — same rule as any direct endpoint.
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: vi.fn().mockResolvedValue({
@@ -314,9 +314,9 @@ describe(AiImageInterpretationClient.name, () => {
       model: 'upstage/solar-pro-3:free',
     });
 
-    // llama.cpp echoes a body `model` (alias/path) too — for a normal request
-    // the requested model stays authoritative, or local runs would be
-    // re-attributed to whatever string the server echoes.
+    // A direct llama-family endpoint echoes the model it actually loaded and
+    // served (alias or path) — trusting that echo is what keeps the recorded
+    // name correct when the provider swaps models behind the same URL.
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: vi.fn().mockResolvedValue({
@@ -326,7 +326,7 @@ describe(AiImageInterpretationClient.name, () => {
       }),
     });
     await expect(client.interpret(Buffer.from('preview'))).resolves.toMatchObject({
-      model: 'vision-model',
+      model: '/models/test-vision-iq4_xs.gguf',
     });
 
     // The proxy's x-ai-model header stays authoritative over the body.

@@ -12,6 +12,7 @@ import {
   createAiInterpretationRunKey,
   formatAiInterpretationQueueEta,
   interpretationRetryDelayMs,
+  quantFromModelAlias,
   sampleEvidenceLines,
   type EvidenceLine,
 } from 'src/utils/ai-image-interpretation.js';
@@ -375,5 +376,23 @@ describe('sampleEvidenceLines', () => {
     const sampled = sampleEvidenceLines([line(0, 'x'.repeat(5000))], 1000);
     expect(sampled.lines).toHaveLength(1);
     expect(sampled.sampled).toBe(false);
+  });
+});
+
+describe('quantFromModelAlias', () => {
+  it('reads the quant token from local lane aliases and echoed paths', () => {
+    expect(quantFromModelAlias('qwen4-unbound-iq4_xs')).toBe('IQ4_XS');
+    expect(quantFromModelAlias('qwen4-gsq-iq3xxs')).toBe('IQ3XXS');
+    expect(quantFromModelAlias('qwen4-35b-a3b-ud-iq4_xs')).toBe('UD-IQ4_XS');
+    expect(quantFromModelAlias('/models/qwen4/prepared/trunk40-Unbound-IQ4_XS.gguf')).toBe('IQ4_XS');
+    expect(quantFromModelAlias('Meta-3.1-8B-Instruct-Q4_K_M')).toBe('Q4_K_M');
+    expect(quantFromModelAlias('unsloth/Qwen4-35B-A3B-UD-Q3_K_XL-GGUF')).toBe('UD-Q3_K_XL');
+    expect(quantFromModelAlias('bonsai-27b-pq2_0')).toBe('PQ2_0');
+  });
+
+  it('returns undefined for names without a quant token', () => {
+    expect(quantFromModelAlias('mai/muse-spark-1.3-contributor')).toBeUndefined();
+    expect(quantFromModelAlias('opencode/deepseek-v4.1-flash-free')).toBeUndefined();
+    expect(quantFromModelAlias('unsloth/Muse-Glimmer-30B-GGUF')).toBeUndefined();
   });
 });

@@ -77,6 +77,22 @@ export const createAiInterpretationRunKey = (model: string, quant: string, promp
 // quantized GGUF.
 export const AI_INTERPRETATION_HOSTED_QUANT = 'hosted';
 
+// Quantization token carried by a serving lane's own model name — the only
+// quant signal the completion protocol exposes for a direct llama-family
+// endpoint ('qwen4-unbound-iq4_xs' -> 'IQ4_XS', 'trunk40-UD-IQ4_XS.gguf' ->
+// 'UD-IQ4_XS'). Undefined when the name carries none ('mai/muse-spark-1.3-
+// contributor'), so callers can fall back to the hosted label above.
+export const quantFromModelAlias = (model: string): string | undefined => {
+  const base = (model.split('/').pop() ?? model).replace(/\.[a-z0-9]{1,5}$/i, '');
+  let last: string | undefined;
+  for (const match of base.matchAll(
+    /(?:^|-)((?:ud-)?(?:iqq|iq|tq|pq|q)\d[a-z0-9_]*|mxfp4[a-z0-9_]*|nvfp4|bf16|fp\d[a-z0-9_]*|f16|f32)(?=$|-)/gi,
+  )) {
+    last = match[1];
+  }
+  return last?.toUpperCase();
+};
+
 export const createAiInterpretationPublicRunKey = (publicModel: string, promptVersion: string): string =>
   createAiInterpretationRunKey(publicModel, AI_INTERPRETATION_HOSTED_QUANT, promptVersion);
 

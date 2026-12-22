@@ -101,6 +101,57 @@ describe(AiImageInterpretationRepository.name, () => {
     );
   });
 
+  it('re-attributes a completed run to the served model when given', async () => {
+    const { repository, internals } = makeRepository();
+    const claim = await repository.claim('asset-1', identity);
+    await repository.transitionToRunning('asset-1', claim.runKey);
+
+    // The lane swapped models behind the same URL: the response names what
+    // actually generated the result, so the stored identity follows it.
+    expect(
+      await repository.complete('asset-1', claim.runKey, input, result, metrics, {
+        model: 'qwen4-unbound-iq4_xs',
+        quant: 'IQ4_XS',
+      }),
+    ).toBe(true);
+    const saved = internals.save.mock.calls.at(-1)?.[2] as AiInterpretationDocument;
+    expect(saved.runs[claim.runKey]).toEqual(
+      expect.objectContaining({ model: 'qwen4-unbound-iq4_xs', quant: 'IQ4_XS', status: 'completed' }),
+    );
+  });
+
+  it('adopts the copy source identity so the copied run names the model that generated the result', async () => {
+    const { repository, internals } = makeRepository();
+    const claim = await repository.claim('asset-1', identity);
+    await repository.transitionToRunning('asset-1', claim.runKey);
+
+    expect(
+      await repository.completeCopy(
+        'asset-1',
+        claim.runKey,
+        {
+          assetId: 'asset-2',
+          runKey: 'sibling-key',
+          result,
+          input,
+          model: 'qwen4-unbound-iq4_xs',
+          quant: 'IQ4_XS',
+          promptVersion: identity.promptVersion,
+        },
+        metrics,
+      ),
+    ).toBe(true);
+    const saved = internals.save.mock.calls.at(-1)?.[2] as AiInterpretationDocument;
+    expect(saved.runs[claim.runKey]).toEqual(
+      expect.objectContaining({
+        model: 'qwen4-unbound-iq4_xs',
+        quant: 'IQ4_XS',
+        status: 'completed',
+        copiedFrom: expect.objectContaining({ model: 'qwen4-unbound-iq4_xs', quant: 'IQ4_XS' }),
+      }),
+    );
+  });
+
   it('records attempts and schedules capped retries on failure', async () => {
     const { repository } = makeRepository();
     const first = await repository.claim('asset-1', identity, new Date('2026-09-11T00:00:00.000Z'));

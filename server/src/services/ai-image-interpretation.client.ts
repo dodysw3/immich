@@ -16,11 +16,6 @@ type CompletionResponse = {
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 };
 
-// OpenRouter's routing meta-models (openrouter/free, openrouter/auto) choose
-// the concrete backend model per request; the request name is only a routing
-// hint, and the chosen model is reported in the response body's `model`.
-const ROUTING_META_MODEL_PREFIX = 'openrouter/';
-
 // The local VLM endpoint generates the entire completion before sending any
 // bytes, so undici's default 300s headers timeout kills long generations
 // mid-flight (observed 2026-09-12: network_error at ~300.3s when two
@@ -162,16 +157,14 @@ export class AiImageInterpretationClient {
       const usage = payload.usage;
       const finishReason = payload.choices?.[0]?.finish_reason;
       const content = getContent(payload);
-      // The hybrid's remote-router adapters (im-ai-remote) stamp the model that
-      // actually served the response into x-ai-model. A routing meta-model gets
-      // no such header from a direct call, so the body's `model` is the only
-      // honest attribution — trust it there. For any other request the model
-      // sent in the request IS what served: llama.cpp echoes a `model` too, but
-      // its alias/path need not match the configured name, so it must not be
-      // read as a re-attribution.
-      const model =
-        response.headers?.get('x-ai-model') ??
-        (requestedModel.startsWith(ROUTING_META_MODEL_PREFIX) && payload.model ? payload.model : requestedModel);
+      // Provenance follows what actually served, so a provider-side model swap
+      // is recorded with no config change: adapters/proxies stamp the serving
+      // model into x-ai-model; a direct endpoint names its loaded model in the
+      // response body (llama.cpp-family engines echo their alias/path, OpenRouter's
+      // routing meta-models name the concrete backend chosen per request). The
+      // body echo is the serving engine's own attribution — trusted over the
+      // requested name wherever it is present.
+      const model = response.headers?.get('x-ai-model') ?? (payload.model || requestedModel);
 
       let decoded: unknown;
       try {

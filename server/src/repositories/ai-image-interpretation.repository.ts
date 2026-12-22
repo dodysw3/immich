@@ -228,6 +228,11 @@ export class AiImageInterpretationRepository {
 
       return {
         ...run,
+        // The copy carries the source run's result, so its identity follows the
+        // model that actually generated that result (the source's served
+        // attribution), not the request-hint identity this run was claimed
+        // under.
+        ...((run.model !== source.model || run.quant !== source.quant) && { model: source.model, quant: source.quant }),
         status: 'completed',
         finishedAt: finishedAt.toISOString(),
         input: source.input,

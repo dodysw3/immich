@@ -31,6 +31,7 @@ import {
   composeVideoInterpretationContext,
   createAiInterpretationJobId,
   createAiInterpretationPublicRunKey,
+  quantFromModelAlias,
 } from 'src/utils/ai-image-interpretation.js';
 import { getAssetFile } from 'src/utils/asset.util.js';
 import { getConfig } from 'src/utils/config.js';
@@ -284,7 +285,19 @@ export class AiImageInterpretationService {
           ...(videoContext && { videoContext }),
         });
 
-        const served = response.model === run.model ? undefined : { model: response.model, quant: 'hosted' as const };
+        // The claim records the configured request identity; when the provider
+        // served a different model, the run re-attributes to it — the dynamic
+        // provenance that keeps records honest across provider-side model
+        // swaps without touching config. Local GGUF aliases carry their own
+        // quant ('qwen4-unbound-iq4_xs' -> 'IQ4_XS'); every other mismatch is
+        // a remote/router backend, recorded with the hosted label.
+        const served =
+          response.model && response.model !== run.model
+            ? {
+                model: response.model,
+                quant: quantFromModelAlias(response.model) ?? AI_INTERPRETATION_HOSTED_QUANT,
+              }
+            : undefined;
         completed = await this.interpretationRepository.complete(
           assetId,
           runKey,

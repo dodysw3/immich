@@ -577,6 +577,48 @@ describe(AiImageInterpretationService.name, () => {
     });
   });
 
+  it('re-attributes the completed run to the model the endpoint served', async () => {
+    const { service, dependencies } = makeService();
+    makeRunningAsset(service, dependencies);
+    // The lane swapped models behind the same URL: the response names what
+    // actually generated the result, and a local GGUF alias carries its own
+    // quant.
+    dependencies.client.interpret.mockResolvedValue({ result: {} as never, model: 'qwen4-unbound-iq4_xs' });
+    dependencies.interpretationRepository.complete.mockResolvedValue(true);
+
+    await expect(service.handleInterpretation({ id: 'asset-1', runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.interpretationRepository.complete).toHaveBeenCalledWith(
+      'asset-1',
+      runKey,
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ durationMs: expect.any(Number) }),
+      { model: 'qwen4-unbound-iq4_xs', quant: 'IQ4_XS' },
+    );
+  });
+
+  it('labels a served-name mismatch without a quant token as hosted', async () => {
+    const { service, dependencies } = makeService();
+    makeRunningAsset(service, dependencies);
+    dependencies.client.interpret.mockResolvedValue({
+      result: {} as never,
+      model: 'opencode/deepseek-v4.1-flash-free',
+    });
+    dependencies.interpretationRepository.complete.mockResolvedValue(true);
+
+    await expect(service.handleInterpretation({ id: 'asset-1', runKey } as never)).resolves.toBe(JobStatus.Success);
+
+    expect(dependencies.interpretationRepository.complete).toHaveBeenCalledWith(
+      'asset-1',
+      runKey,
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ durationMs: expect.any(Number) }),
+      { model: 'opencode/deepseek-v4.1-flash-free', quant: 'hosted' },
+    );
+  });
+
   it('claims a missing tuple for a manual delivery before running', async () => {
     const { service, dependencies } = makeService();
     const { asset } = makeRunningAsset(service, dependencies);
