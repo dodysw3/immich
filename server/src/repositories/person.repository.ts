@@ -655,6 +655,7 @@ export class PersonRepository {
             }),
           )
           .orderBy((eb) => eb('people.name', '=', sql.lit('')))
+          .$if(!!options.name, (qb) => qb.orderBy(sql`f_unaccent("people"."name") <->>> f_unaccent(${options.name!})`))
           .orderBy('people.faceCount', 'desc')
           .orderBy('people.name')
           .orderBy('people.createdAt')
