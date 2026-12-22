@@ -21,6 +21,7 @@
     mdiFolderOutline,
     mdiHeart,
     mdiHeartOutline,
+    mdiHomeCircleOutline,
     mdiImageAlbum,
     mdiImageMultiple,
     mdiImageMultipleOutline,
@@ -60,6 +61,8 @@
   {#if authManager.preferences.people.enabled && authManager.preferences.people.sidebarWeb}
     <NavbarItem title={$t('people')} href={Route.people()} icon={mdiAccountOutline} activeIcon={mdiAccount} />
   {/if}
+
+  <NavbarItem title={$t('place_profiles')} href={Route.placeProfiles()} icon={mdiHomeCircleOutline} />
 
   {#if authManager.preferences.sharedLinks.enabled && authManager.preferences.sharedLinks.sidebarWeb}
     <NavbarItem title={$t('shared_links')} href={Route.sharedLinks()} icon={mdiLink} />

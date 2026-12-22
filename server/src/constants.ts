@@ -195,6 +195,8 @@ export const endpointTags: Record<ApiTag, string> = {
   [ApiTag.Passkeys]: 'A passkey is a WebAuthn credential that can be used to login without a password.',
   [ApiTag.People]:
     'A person is a collection of faces, which can be favorited and named. A person can also be merged into another person. People are automatically created via the face recognition job.',
+  [ApiTag.PlaceProfiles]:
+    'A place profile is a curated set of photos of one physical place with a searchable fingerprint (embedding centroid + LLM place descriptor) for finding other photos of that place.',
   [ApiTag.Plugins]:
     'A plugin is an installed module that makes filters and actions available for the workflow feature.',
   [ApiTag.Queues]:

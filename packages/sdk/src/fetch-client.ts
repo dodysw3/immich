@@ -2125,6 +2125,7 @@ export type QueuesResponseLegacyDto = {
     ocr: QueueResponseLegacyDto;
     orientationSuggestion: QueueResponseLegacyDto;
     pdfProcessing: QueueResponseLegacyDto;
+    placeProfile: QueueResponseLegacyDto;
     search: QueueResponseLegacyDto;
     sidecar: QueueResponseLegacyDto;
     smartSearch: QueueResponseLegacyDto;
@@ -2581,6 +2582,73 @@ export type AssetFaceUpdateDto = {
 export type PersonStatisticsResponseDto = {
     /** Number of assets */
     assets: number;
+};
+export type PlaceProfileResponseDto = {
+    coherence: number | null;
+    createdAt: string;
+    descriptorError: string | null;
+    descriptorKeywords: string[] | null;
+    descriptorMode: ("vision" | "text") | null;
+    descriptorStale: boolean;
+    descriptorStatus: DescriptorStatus;
+    descriptorText: string | null;
+    exemplarCount: number;
+    id: string;
+    latitude: number | null;
+    longitude: number | null;
+    name: string;
+    ownerId: string;
+    pinSource: ("manual" | "exemplars") | null;
+    updatedAt: string;
+};
+export type PlaceProfileCreateDto = {
+    /** Exemplar photo IDs, all of the same place */
+    assetIds: string[];
+    /** Place name */
+    name: string;
+};
+export type PlaceProfileUpdateDto = {
+    /** Place pin; null clears it */
+    latitude?: number | null;
+    /** Place pin; null clears it */
+    longitude?: number | null;
+    name?: string;
+};
+export type PlaceProfileAssetIdsDto = {
+    /** Matched assets to write the place pin onto */
+    assetIds: string[];
+};
+export type PlaceApplyLocationResponseDto = {
+    /** Assets that received the pin */
+    applied: number;
+    /** Assets skipped (already had coordinates, not visible, or pinned) */
+    skipped: number;
+};
+export type PlaceProfileAssetsAddDto = {
+    /** Additional exemplar photo IDs */
+    assetIds: string[];
+};
+export type PlaceDismissDto = {
+    /** Matched assets to dismiss as "not this place" */
+    assetIds: string[];
+};
+export type PlaceSearchDto = {
+    /** Also return the profile exemplar photos */
+    includeExemplars?: boolean;
+    /** Page number (default 1) */
+    page?: number;
+    /** Page size (default 100) */
+    size?: number;
+};
+export type PlaceSearchItemDto = {
+    asset: AssetResponseDto;
+    branches: PlaceSearchBranch[];
+    /** Weighted RRF score across branches */
+    score: number;
+};
+export type PlaceSearchResponseDto = {
+    items: PlaceSearchItemDto[];
+    nextPage: number | null;
 };
 export type PluginMethodResponseDto = {
     /** Description */
@@ -7546,6 +7614,187 @@ export function getPersonThumbnail({ id }: {
     }));
 }
 /**
+ * List place profiles
+ */
+export function getPlaceProfiles(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto[];
+    }>("/place-profiles", {
+        ...opts
+    }));
+}
+/**
+ * Create a place profile
+ */
+export function createPlaceProfile({ placeProfileCreateDto }: {
+    placeProfileCreateDto: PlaceProfileCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: PlaceProfileResponseDto;
+    }>("/place-profiles", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: placeProfileCreateDto
+    })));
+}
+/**
+ * Delete a place profile
+ */
+export function deletePlaceProfile({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Get a place profile
+ */
+export function getPlaceProfile({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+/**
+ * Update a place profile
+ */
+export function updatePlaceProfile({ id, placeProfileUpdateDto }: {
+    id: string;
+    placeProfileUpdateDto: PlaceProfileUpdateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: placeProfileUpdateDto
+    })));
+}
+/**
+ * Apply the place pin to matched photos
+ */
+export function applyPlaceProfileLocation({ id, placeProfileAssetIdsDto }: {
+    id: string;
+    placeProfileAssetIdsDto: PlaceProfileAssetIdsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceApplyLocationResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}/apply-location`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: placeProfileAssetIdsDto
+    })));
+}
+/**
+ * List exemplar photos
+ */
+export function getPlaceProfileAssets({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetResponseDto[];
+    }>(`/place-profiles/${encodeURIComponent(id)}/assets`, {
+        ...opts
+    }));
+}
+/**
+ * Add exemplar photos
+ */
+export function addPlaceProfileAssets({ id, placeProfileAssetsAddDto }: {
+    id: string;
+    placeProfileAssetsAddDto: PlaceProfileAssetsAddDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}/assets`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: placeProfileAssetsAddDto
+    })));
+}
+/**
+ * Remove an exemplar photo
+ */
+export function removePlaceProfileAsset({ assetId, id }: {
+    assetId: string;
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Dismiss matched photos
+ */
+export function dismissPlaceProfileAssets({ id, placeDismissDto }: {
+    id: string;
+    placeDismissDto: PlaceDismissDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}/dismiss`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: placeDismissDto
+    })));
+}
+/**
+ * Un-dismiss a photo
+ */
+export function undismissPlaceProfileAsset({ assetId, id }: {
+    assetId: string;
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}/dismissals/${encodeURIComponent(assetId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Regenerate the place descriptor
+ */
+export function regeneratePlaceProfile({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceProfileResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}/regenerate`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Search photos of this place
+ */
+export function searchPlaceProfile({ id, placeSearchDto }: {
+    id: string;
+    placeSearchDto: PlaceSearchDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PlaceSearchResponseDto;
+    }>(`/place-profiles/${encodeURIComponent(id)}/search`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: placeSearchDto
+    })));
+}
+/**
  * List all plugins
  */
 export function searchPlugins({ description, enabled, id, name, title, version }: {
@@ -9721,7 +9970,8 @@ export enum QueueName {
     VideoCaptioning = "videoCaptioning",
     VideoTranscription = "videoTranscription",
     TranscriptIndexSync = "transcriptIndexSync",
-    AiGeolocation = "aiGeolocation"
+    AiGeolocation = "aiGeolocation",
+    PlaceProfile = "placeProfile"
 }
 export enum QueueCommand {
     Start = "start",
@@ -9749,6 +9999,17 @@ export enum SharingDirection {
 }
 export enum PeopleUsersUpsertType {
     Everyone = "everyone"
+}
+export enum DescriptorStatus {
+    None = "none",
+    Pending = "pending",
+    Ready = "ready",
+    Failed = "failed"
+}
+export enum PlaceSearchBranch {
+    Centroid = "centroid",
+    Descriptor = "descriptor",
+    Interpret = "interpret"
 }
 export enum WorkflowType {
     AssetV1 = "AssetV1"
@@ -9791,6 +10052,7 @@ export enum JobName {
     AssetGeolocate = "AssetGeolocate",
     AssetGeoGuess = "AssetGeoGuess",
     AssetGeolocationQueueAll = "AssetGeolocationQueueAll",
+    PlacePatternGenerate = "PlacePatternGenerate",
     AssetOrientationSuggestion = "AssetOrientationSuggestion",
     AssetOrientationSuggestionQueueAll = "AssetOrientationSuggestionQueueAll",
     AiInterpretSearchSync = "AiInterpretSearchSync",

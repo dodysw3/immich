@@ -78,6 +78,9 @@ import { PersonGroupAuditTable } from 'src/schema/tables/person-group-audit.tabl
 import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { PersonTable } from 'src/schema/tables/person.table.js';
+import { PlaceProfileAssetTable } from 'src/schema/tables/place-profile-asset.table.js';
+import { PlaceProfileDismissalTable } from 'src/schema/tables/place-profile-dismissal.table.js';
+import { PlaceProfileTable } from 'src/schema/tables/place-profile.table.js';
 import { PluginMethodTable } from 'src/schema/tables/plugin-method.table.js';
 import { PluginTable } from 'src/schema/tables/plugin.table.js';
 import { SessionTable } from 'src/schema/tables/session.table.js';
@@ -165,6 +168,9 @@ export class ImmichDatabase {
     PersonUserTable,
     PersonGroupTable,
     PersonGroupAuditTable,
+    PlaceProfileAssetTable,
+    PlaceProfileDismissalTable,
+    PlaceProfileTable,
     SessionTable,
     SharedLinkAssetTable,
     SharedLinkTable,
@@ -272,6 +278,10 @@ export interface DB {
   pdf_document: PdfDocumentTable;
   pdf_page: PdfPageTable;
   pdf_search: PdfSearchTable;
+
+  place_profile: PlaceProfileTable;
+  place_profile_asset: PlaceProfileAssetTable;
+  place_profile_dismissal: PlaceProfileDismissalTable;
 
   face_search: FaceSearchTable;
   asset_face_quality: AssetFaceQualityTable;

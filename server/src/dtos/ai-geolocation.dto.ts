@@ -11,7 +11,7 @@ export type ResolvedPlaceKind = z.infer<typeof ResolvedPlaceKindSchema>;
 
 export const ResolvedPlaceSchema = z
   .object({
-    provider: z.enum(['gazetteer', 'wikidata', 'pi', 'similar-photo']),
+    provider: z.enum(['gazetteer', 'wikidata', 'pi', 'similar-photo', 'place-profile']),
     matchRule: z.enum(['near-duplicate', 'camera-sequence', 'visual-memory']).optional(),
     visualInliers: z.int().positive().optional(),
     visualReferences: z.int().positive().optional(),
@@ -130,8 +130,8 @@ export const AiGeolocationRunSchema = z
       .max(6)
       .optional(),
     resolution: ResolvedPlaceSchema.optional(),
-    /** `interpretation` = chained from a completed interpretation; `backfill` = library sweep. */
-    source: z.enum(['interpretation', 'backfill', 'geo-guess']),
+    /** `interpretation` = chained from a completed interpretation; `backfill` = library sweep; `place-profile` = applied from a user-curated place profile pin. */
+    source: z.enum(['interpretation', 'backfill', 'geo-guess', 'place-profile']),
     resolvedAt: z.iso.datetime({ offset: true }),
     appliedAt: z.iso.datetime({ offset: true }).optional(),
     updatedAt: z.iso.datetime({ offset: true }),

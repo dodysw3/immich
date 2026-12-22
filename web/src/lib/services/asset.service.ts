@@ -7,6 +7,7 @@ import { eventManager } from '#lib/managers/event-manager.svelte.ts';
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import AssetAddToAlbumModal from '#lib/modals/AssetAddToAlbumModal.svelte';
 import AssetTagModal from '#lib/modals/AssetTagModal.svelte';
+import PlaceProfilePickerModal from '#lib/modals/PlaceProfilePickerModal.svelte';
 import ProfileImageCropperModal from '#lib/modals/ProfileImageCropperModal.svelte';
 import SharedLinkCreateModal from '#lib/modals/SharedLinkCreateModal.svelte';
 import { removeAssetFromAlbumMutation } from '#lib/queries/album.query.ts';
@@ -31,6 +32,7 @@ import {
   type AlbumResponseDto,
   type AssetJobsDto,
   type AssetResponseDto,
+  type PlaceProfileResponseDto,
 } from '@immich/sdk';
 import { modalManager, toastManager, type ActionItem } from '@immich/ui';
 import {
@@ -52,6 +54,7 @@ import {
   mdiHeadSyncOutline,
   mdiHeart,
   mdiHeartOutline,
+  mdiHomeCircleOutline,
   mdiImageRefreshOutline,
   mdiImageRemoveOutline,
   mdiImageSearch,
@@ -217,6 +220,23 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     $if: () => ownedAssets.every((asset) => asset.isVideo),
   };
 
+  // Curate the selected photos as one place profile (create a new one or add
+  // to an existing); navigates to the profile page on success.
+  const PlaceProfile: ActionItem = {
+    title: $t('place_profile_save'),
+    icon: mdiHomeCircleOutline,
+    $if: () => assetMultiSelectManager.isAllUserOwned && assetIds.length >= 2,
+    onAction: async () => {
+      // the .ts context can't infer the .svelte modal's onClose type
+      const profile = (await modalManager.show(PlaceProfilePickerModal, { assetIds })) as
+        PlaceProfileResponseDto | undefined;
+      if (profile) {
+        assetMultiSelectManager.clear();
+        await goto(Route.viewPlaceProfile({ id: profile.id }));
+      }
+    },
+  };
+
   return {
     AddToAlbum,
     Archive,
@@ -231,6 +251,7 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     InterpretImagePublicJob,
     ApplyRotationSuggestions,
     TranscodeVideoJob,
+    PlaceProfile,
   };
 };
 

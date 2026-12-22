@@ -217,6 +217,22 @@ export interface EnvData {
     timeoutMs: number;
   };
 
+  // User-curated place profiles: a set of exemplar photos of one physical
+  // place whose shared fingerprint (CLIP centroid + LLM descriptor) finds
+  // other photos of that place. The descriptor call rides a dedicated
+  // OpenAI-compatible lane that accepts free-form output (unlike the
+  // prompt-1.2.0 hybrid, whose adapters 502 non-contract responses).
+  placeProfiles: {
+    enabled: boolean;
+    pattern: {
+      url?: string;
+      apiKey?: string;
+      model?: string;
+      maxImages: number;
+      timeoutMs: number;
+    };
+  };
+
   // Speech-transcript search lane (pure SQL over transcript passages); the flag
   // gates the public search mode so the rollout can enable it separately from
   // transcription inference and indexing.
@@ -683,6 +699,17 @@ const getEnv = (): EnvData => {
       enabled: dto.IMMICH_GEOCODE_FALLBACK_ENABLED ?? true,
       url: dto.IMMICH_GEOCODE_URL || 'https://nominatim.openstreetmap.org/search',
       timeoutMs: dto.IMMICH_GEOCODE_TIMEOUT_MS || 8000,
+    },
+
+    placeProfiles: {
+      enabled: dto.IMMICH_PLACE_PROFILES_ENABLED ?? true,
+      pattern: {
+        url: dto.IMMICH_AI_PLACE_PATTERN_URL,
+        apiKey: dto.IMMICH_AI_PLACE_PATTERN_API_KEY,
+        model: dto.IMMICH_AI_PLACE_PATTERN_MODEL,
+        maxImages: dto.IMMICH_AI_PLACE_PATTERN_MAX_IMAGES || 12,
+        timeoutMs: dto.IMMICH_AI_PLACE_PATTERN_TIMEOUT_MS || 120_000,
+      },
     },
 
     // Experimental video captioning via the local LFM3-Omni-2B lane (:51902).

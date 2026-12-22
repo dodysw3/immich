@@ -86,9 +86,13 @@ export const Route = {
   // partners
   viewPartner: ({ id }: { id: string }) => `/partners/${id}`,
 
+  // place profiles
+  placeProfiles: () => '/place-profiles',
+  viewPlaceProfile: ({ id }: { id: string }) => `/place-profiles/${id}`,
+
   // people
   people: () => '/people',
-  viewPerson: ({ id }: { id: string }, params?: { previousRoute?: string; action?: 'merge' }) =>
+  viewPerson: ({ id }: { id: string }, params?: { previousRoute?: string; action?: 'merge'; at?: string }) =>
     `/people/${id}` + asQueryString(params),
 
   // photos

@@ -897,6 +897,7 @@ export enum QueueName {
   VideoTranscription = 'videoTranscription',
   TranscriptIndexSync = 'transcriptIndexSync',
   AiGeolocation = 'aiGeolocation',
+  PlaceProfile = 'placeProfile',
 }
 
 export const QueueNameSchema = z.enum(QueueName).describe('Queue name').meta({ id: 'QueueName' });
@@ -936,6 +937,7 @@ export enum JobName {
   AssetGeolocate = 'AssetGeolocate',
   AssetGeoGuess = 'AssetGeoGuess',
   AssetGeolocationQueueAll = 'AssetGeolocationQueueAll',
+  PlacePatternGenerate = 'PlacePatternGenerate',
   AssetOrientationSuggestion = 'AssetOrientationSuggestion',
   AssetOrientationSuggestionQueueAll = 'AssetOrientationSuggestionQueueAll',
   AiInterpretSearchSync = 'AiInterpretSearchSync',
@@ -1339,6 +1341,7 @@ export enum ApiTag {
   Partners = 'Partners',
   Passkeys = 'Passkeys',
   People = 'People',
+  PlaceProfiles = 'Place profiles',
   Plugins = 'Plugins',
   Queues = 'Queues',
   Search = 'Search',

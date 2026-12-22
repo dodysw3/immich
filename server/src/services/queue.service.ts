@@ -310,6 +310,9 @@ export class QueueService extends BaseService {
       // Geolocation concurrency is its own env setting (remote lookups are
       // rate-limited independently of the worker count).
       QueueName.AiGeolocation,
+      // One descriptor call at a time; it hits a vision lane with a
+      // multi-image prompt, so overlapping runs would just queue on the lane.
+      QueueName.PlaceProfile,
     ].includes(name);
   }
 

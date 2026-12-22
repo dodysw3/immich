@@ -379,6 +379,7 @@ const queues = (): ResponseOf<'getQueuesLegacy'> => ({
   videoCaptioning: idleQueue(),
   videoTranscription: idleQueue(),
   transcriptIndexSync: idleQueue(),
+  placeProfile: idleQueue(),
 });
 
 const idleQueue = () => ({

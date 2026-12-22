@@ -49,6 +49,8 @@ import { PartnerService } from 'src/services/partner.service.js';
 import { PasskeyService } from 'src/services/passkey.service.js';
 import { PdfService } from 'src/services/pdf.service.js';
 import { PersonService } from 'src/services/person.service.js';
+import { PlacePatternClient } from 'src/services/place-pattern.client.js';
+import { PlaceProfileService } from 'src/services/place-profile.service.js';
 import { PluginService } from 'src/services/plugin.service.js';
 import { QueueWatchdogService } from 'src/services/queue-watchdog.service.js';
 import { QueueService } from 'src/services/queue.service.js';
@@ -134,6 +136,8 @@ export const services = [
   PartnerService,
   PasskeyService,
   PersonService,
+  PlacePatternClient,
+  PlaceProfileService,
   VideoFaceService,
   PluginService,
   QueueService,

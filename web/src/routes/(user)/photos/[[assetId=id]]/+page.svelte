@@ -163,6 +163,8 @@
         <ActionMenuItem action={Actions.InterpretImagePublicJob} />
         <ActionMenuItem action={Actions.RefreshMetadataJob} />
         <ActionMenuItem action={Actions.TranscodeVideoJob} />
+        <hr />
+        <ActionMenuItem action={Actions.PlaceProfile} />
       </ButtonContextMenu>
     {:else}
       <DownloadAction />

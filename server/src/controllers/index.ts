@@ -30,6 +30,7 @@ import { PartnerController } from 'src/controllers/partner.controller.js';
 import { PasskeyController } from 'src/controllers/passkey.controller.js';
 import { PdfController } from 'src/controllers/pdf.controller.js';
 import { PersonController } from 'src/controllers/person.controller.js';
+import { PlaceProfileController } from 'src/controllers/place-profile.controller.js';
 import { PluginController } from 'src/controllers/plugin.controller.js';
 import { QueueController } from 'src/controllers/queue.controller.js';
 import { SearchController } from 'src/controllers/search.controller.js';
@@ -85,6 +86,7 @@ export const controllers = [
   PartnerController,
   PasskeyController,
   PersonController,
+  PlaceProfileController,
   PluginController,
   QueueController,
   SearchController,

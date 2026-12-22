@@ -40,6 +40,7 @@ import { OAuthRepository } from 'src/repositories/oauth.repository.js';
 import { OcrRepository } from 'src/repositories/ocr.repository.js';
 import { PartnerRepository } from 'src/repositories/partner.repository.js';
 import { PasskeyRepository } from 'src/repositories/passkey.repository.js';
+import { PlaceProfileRepository } from 'src/repositories/place-profile.repository.js';
 import { PdfRepository } from 'src/repositories/pdf.repository.js';
 import { PersonUserRepository } from 'src/repositories/person-user.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
@@ -116,6 +117,7 @@ export const repositories = [
   ClusterGroupRepository,
   PartnerRepository,
   PasskeyRepository,
+  PlaceProfileRepository,
   PersonRepository,
   VideoFaceRepository,
   PersonUserRepository,

@@ -215,6 +215,7 @@ export type ConcurrentQueueName = Exclude<
   | QueueName.VideoFaceScan
   | QueueName.OrientationSuggestion
   | QueueName.AiGeolocation
+  | QueueName.PlaceProfile
 >;
 
 export type Jobs = { [K in JobItem['name']]: (JobItem & { name: K })['data'] };
@@ -419,6 +420,7 @@ export type JobItem =
   | { name: JobName.AssetGeolocate; data: IAssetGeolocateJob }
   | { name: JobName.AssetGeoGuess; data: IEntityJob & { ownerId: string } }
   | { name: JobName.AssetGeolocationQueueAll; data?: IBaseJob }
+  | { name: JobName.PlacePatternGenerate; data: IEntityJob }
 
   // User
   | { name: JobName.UserDeleteCheck; data?: IBaseJob }

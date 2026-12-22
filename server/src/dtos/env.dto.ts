@@ -270,6 +270,16 @@ export const EnvSchema = z
       (value) => (value === '' ? undefined : value),
       z.coerce.number().int().min(1).optional(),
     ),
+    // Place profiles: user-curated photo sets of one physical place with a
+    // searchable fingerprint. The descriptor LLM call must target a lane that
+    // accepts free-form output — never the prompt-1.2.0 hybrid (:51900), whose
+    // adapters 502 any non-contract response.
+    IMMICH_PLACE_PROFILES_ENABLED: z.preprocess((value) => (value === '' ? undefined : value), stringBool.optional()),
+    IMMICH_AI_PLACE_PATTERN_URL: z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional()),
+    IMMICH_AI_PLACE_PATTERN_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
+    IMMICH_AI_PLACE_PATTERN_MODEL: z.string().min(1).optional(),
+    IMMICH_AI_PLACE_PATTERN_MAX_IMAGES: z.coerce.number().int().min(1).max(16).optional(),
+    IMMICH_AI_PLACE_PATTERN_TIMEOUT_MS: z.coerce.number().int().min(1000).optional(),
     IMMICH_AI_INTERPRET_SEARCH_ENABLED: stringBool.optional(),
     IMMICH_AI_INTERPRET_SEARCH_URL: z.string().url().optional(),
     IMMICH_AI_INTERPRET_SEARCH_API_KEY: z.preprocess(

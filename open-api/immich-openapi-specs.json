@@ -5388,7 +5388,7 @@
         "x-immich-state": "Stable"
       },
       "get": {
-        "description": "Retrieve the value of a specific metadata key associated with the specified asset.",
+        "description": "Retrieve the value of a specific metadata key associated with the specified asset. Returns an empty value if the asset has no metadata under this key.",
         "operationId": "getAssetMetadataByKey",
         "parameters": [
           {
@@ -12884,6 +12884,717 @@
         ],
         "x-immich-permission": "person.read",
         "x-immich-state": "Stable"
+      }
+    },
+    "/place-profiles": {
+      "get": {
+        "description": "List the authenticated user place profiles, newest activity first.",
+        "operationId": "getPlaceProfiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List place profiles",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "post": {
+        "description": "Curate photos of one physical place and derive a searchable fingerprint from them.",
+        "operationId": "createPlaceProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}": {
+      "delete": {
+        "description": "Delete a place profile. The exemplar photos themselves are not touched.",
+        "operationId": "deletePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Delete a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      },
+      "get": {
+        "description": "Retrieve one place profile with its descriptor status and exemplar stats.",
+        "operationId": "getPlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "put": {
+        "description": "Rename a place profile or set/clear its map pin.",
+        "operationId": "updatePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Update a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/apply-location": {
+      "post": {
+        "description": "Write the place pin coordinates to matched photos that have no location, recorded with provenance so it can be removed later.",
+        "operationId": "applyPlaceProfileLocation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileAssetIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceApplyLocationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Apply the place pin to matched photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/assets": {
+      "get": {
+        "description": "List the photos that define this place profile, in membership order.",
+        "operationId": "getPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List exemplar photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "post": {
+        "description": "Add photos to a place profile; the fingerprint is refreshed.",
+        "operationId": "addPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileAssetsAddDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Add exemplar photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/assets/{assetId}": {
+      "delete": {
+        "description": "Remove one photo from a place profile; the fingerprint is refreshed.",
+        "operationId": "removePlaceProfileAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Remove an exemplar photo",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/dismiss": {
+      "post": {
+        "description": "Mark matched photos as \"not this place\"; they are excluded from every later search of this profile.",
+        "operationId": "dismissPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceDismissDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Dismiss matched photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/dismissals/{assetId}": {
+      "delete": {
+        "description": "Remove a dismissal so the photo can appear in searches again.",
+        "operationId": "undismissPlaceProfileAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Un-dismiss a photo",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/regenerate": {
+      "post": {
+        "description": "Queue a fresh fingerprint generation for this place profile.",
+        "operationId": "regeneratePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Regenerate the place descriptor",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/search": {
+      "post": {
+        "description": "Find other photos of the same place using the profile fingerprint: a centroid of the exemplar photo embeddings, fused with the LLM place descriptor when one is ready.",
+        "operationId": "searchPlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceSearchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceSearchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Search photos of this place",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/plugins": {
@@ -20804,6 +21515,10 @@
       "name": "People"
     },
     {
+      "description": "A place profile is a curated set of photos of one physical place with a searchable fingerprint (embedding centroid + LLM place descriptor) for finding other photos of that place.",
+      "name": "Place profiles"
+    },
+    {
       "description": "A plugin is an installed module that makes filters and actions available for the workflow feature.",
       "name": "Plugins"
     },
@@ -26172,6 +26887,7 @@
           "AssetGeolocate",
           "AssetGeoGuess",
           "AssetGeolocationQueueAll",
+          "PlacePatternGenerate",
           "AssetOrientationSuggestion",
           "AssetOrientationSuggestionQueueAll",
           "AiInterpretSearchSync",
@@ -29638,6 +30354,349 @@
         ],
         "type": "object"
       },
+      "PlaceApplyLocationResponseDto": {
+        "properties": {
+          "applied": {
+            "description": "Assets that received the pin",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Assets skipped (already had coordinates, not visible, or pinned)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "PlaceDismissDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Matched assets to dismiss as \"not this place\"",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileAssetIdsDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Matched assets to write the place pin onto",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileAssetsAddDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Additional exemplar photo IDs",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileCreateDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Exemplar photo IDs, all of the same place",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          },
+          "name": {
+            "description": "Place name",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetIds",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileResponseDto": {
+        "properties": {
+          "coherence": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "descriptorError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptorKeywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "descriptorMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vision",
+                  "text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descriptorStale": {
+            "type": "boolean"
+          },
+          "descriptorStatus": {
+            "enum": [
+              "none",
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "descriptorText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exemplarCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "latitude": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "pinSource": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manual",
+                  "exemplars"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coherence",
+          "createdAt",
+          "descriptorError",
+          "descriptorKeywords",
+          "descriptorMode",
+          "descriptorStale",
+          "descriptorStatus",
+          "descriptorText",
+          "exemplarCount",
+          "id",
+          "latitude",
+          "longitude",
+          "name",
+          "ownerId",
+          "pinSource",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileUpdateDto": {
+        "properties": {
+          "latitude": {
+            "description": "Place pin; null clears it",
+            "format": "double",
+            "maximum": 90,
+            "minimum": -90,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "description": "Place pin; null clears it",
+            "format": "double",
+            "maximum": 180,
+            "minimum": -180,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PlaceSearchBranch": {
+        "enum": [
+          "centroid",
+          "descriptor",
+          "interpret"
+        ],
+        "type": "string"
+      },
+      "PlaceSearchDto": {
+        "properties": {
+          "includeExemplars": {
+            "description": "Also return the profile exemplar photos",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "Page number (default 1)",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "size": {
+            "description": "Page size (default 100)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PlaceSearchItemDto": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetResponseDto"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceSearchBranch"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "Weighted RRF score across branches",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset",
+          "branches",
+          "score"
+        ],
+        "type": "object"
+      },
+      "PlaceSearchResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceSearchItemDto"
+            },
+            "type": "array"
+          },
+          "nextPage": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "type": "object"
+      },
       "PlacesResponseDto": {
         "properties": {
           "admin1name": {
@@ -30139,7 +31198,8 @@
           "videoCaptioning",
           "videoTranscription",
           "transcriptIndexSync",
-          "aiGeolocation"
+          "aiGeolocation",
+          "placeProfile"
         ],
         "type": "string"
       },
@@ -30325,6 +31385,9 @@
           "pdfProcessing": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
+          "placeProfile": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
           "search": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
@@ -30378,6 +31441,7 @@
           "ocr",
           "orientationSuggestion",
           "pdfProcessing",
+          "placeProfile",
           "search",
           "sidecar",
           "smartSearch",

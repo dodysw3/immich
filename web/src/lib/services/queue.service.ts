@@ -22,6 +22,7 @@ import {
   mdiImageSearch,
   mdiLibraryShelves,
   mdiMapMarkerPlus,
+  mdiMapMarkerRadius,
   mdiMicrophoneMessage,
   mdiOcr,
   mdiPause,
@@ -258,6 +259,11 @@ export const asQueueItem = ($t: MessageFormatter, queue: { name: QueueName }): Q
       icon: mdiMapMarkerPlus,
       title: $t('admin.ai_geolocation'),
       subtitle: $t('admin.ai_geolocation_description'),
+    },
+    [QueueName.PlaceProfile]: {
+      icon: mdiMapMarkerRadius,
+      title: $t('place_profiles'),
+      subtitle: 'Place profile descriptor generation (one call per profile update).',
     },
   };
 

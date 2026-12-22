@@ -117,6 +117,10 @@ export const QueryKeys = {
   person: ({ id }: IdParams) => [...QueryKeys.people(), id],
   personStatistics: ({ id }: IdParams) => [...QueryKeys.person({ id }), 'statistics'],
 
+  // place profiles
+  placeProfiles: () => ['place-profiles'],
+  placeProfile: ({ id }: IdParams) => [...QueryKeys.placeProfiles(), id],
+
   // plugins
   pluginMethods: (params: { trigger?: WorkflowTrigger }) => ['plugins', 'methods', params],
   pluginTemplates: () => ['plugins', 'templates'],

@@ -46,6 +46,7 @@ export class QueuesResponseLegacyDto extends createZodDto({
   [QueueName.TranscriptIndexSync]: QueueResponseLegacySchema,
   [QueueName.OrientationSuggestion]: QueueResponseLegacySchema,
   [QueueName.AiGeolocation]: QueueResponseLegacySchema,
+  [QueueName.PlaceProfile]: QueueResponseLegacySchema,
   [QueueName.Workflow]: QueueResponseLegacySchema,
   [QueueName.Editor]: QueueResponseLegacySchema,
   [QueueName.IntegrityCheck]: QueueResponseLegacySchema,

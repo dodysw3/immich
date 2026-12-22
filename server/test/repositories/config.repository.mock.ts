@@ -166,6 +166,12 @@ export const envData: EnvData = {
   // Off by default in tests so unrelated search assertions stay exact.
   geocode: { enabled: false, url: 'https://nominatim.example.org/search', timeoutMs: 8000 },
 
+  // Descriptor lane unset in tests so profile mutations stay free of queue effects.
+  placeProfiles: {
+    enabled: true,
+    pattern: { url: undefined, apiKey: undefined, model: undefined, maxImages: 12, timeoutMs: 120_000 },
+  },
+
   aiVideoCaptioning: {
     enabled: true,
     model: 'lfm3-omni-2b',
