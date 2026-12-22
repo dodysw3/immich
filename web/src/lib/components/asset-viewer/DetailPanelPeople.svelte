@@ -125,7 +125,7 @@
         {const displayName = $derived(getPersonDisplayName(person, personFaces, faceManager.faceReferenceLabels))}
         <a
           class="group outline-none"
-          href={Route.viewPerson(person, { previousRoute })}
+          href={Route.viewPerson(person, { previousRoute, at: asset.id })}
           onfocus={() => assetViewerManager.setHighlightedFaces(personFaces)}
           onblur={() => assetViewerManager.clearHighlightedFaces()}
           onpointerenter={() => assetViewerManager.setHighlightedFaces(personFaces)}
