@@ -95,7 +95,9 @@
     void getAssetMetadataByKey({ id: assetId, key: AI_INTERPRETATION_KEY })
       .then((value) => {
         if (currentRequest === requestId) {
-          metadata = value.value;
+          // Absent metadata resolves as an empty value; that is not an
+          // interpretation and must not enable the overlay button.
+          metadata = isObject(value.value) && Object.keys(value.value).length > 0 ? value.value : null;
         }
       })
       .catch(() => {

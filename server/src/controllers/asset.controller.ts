@@ -348,7 +348,7 @@ export class AssetController {
   @Authenticated({ permission: Permission.AssetRead })
   @Endpoint({
     summary: 'Retrieve asset metadata by key',
-    description: 'Retrieve the value of a specific metadata key associated with the specified asset.',
+    description: 'Retrieve the value of a specific metadata key associated with the specified asset. Returns an empty value if the asset has no metadata under this key.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
   getAssetMetadataByKey(

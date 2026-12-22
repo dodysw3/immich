@@ -580,10 +580,11 @@ export class AssetService extends BaseService {
     await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
 
     const item = await this.assetRepository.getMetadataByKey(id, key);
-    if (!item) {
-      throw new BadRequestException(`Metadata with key "${key}" not found for asset with id "${id}"`);
-    }
-    return item;
+    // Absent metadata resolves as an empty value instead of a 400: the web
+    // viewer polls optional keys (ai-geolocation-v1, video-captions-v1, …) for
+    // every asset it renders, and a throw logged a 400 per asset per view.
+    // An epoch updatedAt marks the synthesized record as absent.
+    return item ?? { key, value: {}, updatedAt: new Date(0) };
   }
 
   async deleteMetadataByKey(auth: AuthDto, id: string, key: string): Promise<void> {

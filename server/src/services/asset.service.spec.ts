@@ -1107,6 +1107,31 @@ describe(AssetService.name, () => {
     });
   });
 
+  describe('getMetadataByKey', () => {
+    it('should return the stored metadata item', async () => {
+      const asset = AssetFactory.create();
+      const item = { key: AssetMetadataKey.AiGeolocationV1, value: { runs: {} }, updatedAt: new Date('2026-01-01') };
+      mocks.asset.getMetadataByKey.mockResolvedValue(item);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+
+      await expect(sut.getMetadataByKey(authStub.admin, asset.id, item.key)).resolves.toEqual(item);
+    });
+
+    it('should resolve absent metadata as an empty value instead of throwing', async () => {
+      const asset = AssetFactory.create();
+      mocks.asset.getMetadataByKey.mockResolvedValue(undefined);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+
+      // the web viewer polls optional keys for every asset it renders; a throw
+      // here logged a 400 per asset per view
+      await expect(sut.getMetadataByKey(authStub.admin, asset.id, 'ai-geolocation-v1')).resolves.toEqual({
+        key: 'ai-geolocation-v1',
+        value: {},
+        updatedAt: new Date(0),
+      });
+    });
+  });
+
   describe('deleteMetadataByKey', () => {
     it('should reject the server-managed AI interpretation key', async () => {
       const asset = AssetFactory.create();
