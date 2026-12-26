@@ -6,14 +6,16 @@
   } from '#lib/components/timeline/actions/focus-actions.ts';
   import type { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
-  import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
   import NavigateToDateModal from '#lib/modals/NavigateToDateModal.svelte';
   import ShortcutsModal from '#lib/modals/ShortcutsModal.svelte';
+  import { readPreloadedQuery } from '#lib/queries/client.ts';
+  import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
-  import { toggleFavoriteAssets } from '#lib/services/asset.service.ts';
+  import { handleFavoriteAssets } from '#lib/services/asset.service.ts';
   import { handleStack } from '#lib/services/stack.service.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
@@ -21,7 +23,7 @@
   import { handlePromiseError } from '#lib/utils.ts';
   import { deleteAssets } from '#lib/utils/actions.ts';
   import { selectAllAssets } from '#lib/utils/asset-utils.ts';
-  import { isModalOpen, modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
+  import { modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
   import { goto } from '$app/navigation';
 
   type Props = {
@@ -34,7 +36,7 @@
   let { timelineManager = $bindable(), assetInteraction, onEscape, scrollToAsset }: Props = $props();
 
   const trashOrDelete = async (forceRequested?: boolean) => {
-    const force = forceRequested || !featureFlagsManager.value.trash;
+    const force = forceRequested || !readPreloadedQuery(getUserConfigQuery()).trash.enabled;
     const selectedAssets = assetInteraction.assets;
 
     if ($showDeleteModal && force) {
@@ -64,10 +66,11 @@
   };
 
   const toggleFavoriteSelected = async () => {
-    const allAssets = assetInteraction.ownedAssets;
-    const isFavorite = allAssets.some((a) => !a.isFavorite);
-    const assetsToUpdate = allAssets.filter((asset) => asset.isFavorite !== isFavorite);
-    await toggleFavoriteAssets(assetsToUpdate, isFavorite);
+    const assets = assetInteraction.ownedAssets;
+    await handleFavoriteAssets(
+      assets,
+      assets.some((asset) => !asset.isFavorite),
+    );
     assetInteraction.clear();
   };
 
@@ -107,7 +110,7 @@
   };
 
   const shortcutList = $derived.by(() => {
-    if (searchStore.isSearchEnabled || assetViewerManager.isViewing || isModalOpen()) {
+    if (searchStore.isSearchEnabled || assetViewerManager.isViewing || modalManager.isOpen()) {
       return [];
     }
 
@@ -128,10 +131,15 @@
       shortcuts.push({ shortcut: { key: 'Escape' }, onShortcut: onEscape });
     }
 
-    if (assetInteraction.selectionActive) {
+    if (assetInteraction.selectionActive && authManager.authenticated) {
       shortcuts.push(
         { shortcut: { key: 'Delete' }, onShortcut: onDelete },
         { shortcut: { key: 'Delete', shift: true }, onShortcut: () => trashOrDelete(true) },
+      );
+    }
+
+    if (assetInteraction.selectionActive) {
+      shortcuts.push(
         { shortcut: { key: 'D', ctrl: true }, onShortcut: () => assetInteraction.clear() },
         { shortcut: { key: 's' }, onShortcut: () => onStackAssets() },
         { shortcut: { key: 'f' }, onShortcut: () => toggleFavoriteSelected() },

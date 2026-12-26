@@ -1,10 +1,12 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/data/db/main/table/local/album.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/album.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
+import 'package:immich_mobile/data/db/main/table/remote/cloud_id.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
@@ -470,6 +472,121 @@ void main() {
       expect(removedRows, isEmpty);
       final keepRows = await (db.assetOcrEntity.select()..where((t) => t.assetId.equals(known2.id))).get();
       expect(keepRows, hasLength(1));
+    });
+  });
+
+  group('SyncStreamRepository - resetAssetOcrV1()', () {
+    test('removes all OCR rows and leaves remote assets', () async {
+      await sut.updateUsersV1([_createUser()]);
+      final known1 = _createAsset(
+        id: 'known1',
+        checksum: 'AAA',
+        fileName: 'a.jpg',
+        localDateTime: DateTime(2024, 1, 5),
+      );
+      final known2 = _createAsset(
+        id: 'known2',
+        checksum: 'BBB',
+        fileName: 'b.jpg',
+        localDateTime: DateTime(2024, 1, 6),
+      );
+      await sut.updateAssetsV1([known1, known2]);
+
+      await sut.updateAssetOcrV1([
+        SyncAssetOcrV1(
+          assetId: known1.id,
+          boxScore: 0.9,
+          id: 'ocr-1',
+          isVisible: true,
+          text: 'this text',
+          textScore: 0.9,
+          x1: 1,
+          x2: 2,
+          x3: 3,
+          x4: 4,
+          y1: 1,
+          y2: 2,
+          y3: 3,
+          y4: 4,
+        ),
+        SyncAssetOcrV1(
+          assetId: known2.id,
+          boxScore: 0.8,
+          id: 'ocr-2',
+          isVisible: false,
+          text: 'this text again',
+          textScore: 0.8,
+          x1: 1,
+          x2: 2,
+          x3: 3,
+          x4: 4,
+          y1: 1,
+          y2: 2,
+          y3: 3,
+          y4: 4,
+        ),
+      ]);
+      final filledTable = await db.assetOcrEntity.select().get();
+      expect(filledTable, hasLength(2));
+
+      await sut.resetAssetOcrV1();
+      final emptyTable = await db.assetOcrEntity.select().get();
+      expect(emptyTable, isEmpty);
+      final remoteAssetRows = await db.remoteAssetEntity.select().get();
+      expect(remoteAssetRows, hasLength(2));
+    });
+  });
+
+  group('SyncStreamRepository - updateAssetsMetadataV1()', () {
+    setUp(() async {
+      await sut.updateUsersV1([_createUser()]);
+      await sut.updateAssetsV1([_createAsset(id: 'asset-1', checksum: 'checksum-1', fileName: 'photo.jpg')]);
+    });
+
+    Future<RemoteAssetCloudIdEntityData> update(Map<String, Object?> value) async {
+      await sut.updateAssetsMetadataV1([
+        SyncAssetMetadataV1(assetId: 'asset-1', key: kMobileMetadataKey, value: value),
+      ]);
+      return db.remoteAssetCloudIdEntity.select().getSingle();
+    }
+
+    test('stores the values the app writes', () async {
+      final row = await update({
+        'iCloudId': 'cloud-1',
+        'createdAt': '2024-01-02T03:04:05.000Z',
+        'adjustmentTime': '2024-02-03T04:05:06.000Z',
+        'latitude': '40.7128',
+        'longitude': '-74.006',
+      });
+
+      expect(row.cloudId, 'cloud-1');
+      expect(row.createdAt?.toUtc(), DateTime.utc(2024, 1, 2, 3, 4, 5));
+      expect(row.adjustmentTime?.toUtc(), DateTime.utc(2024, 2, 3, 4, 5, 6));
+      expect(row.latitude, 40.7128);
+      expect(row.longitude, -74.006);
+    });
+
+    test('accepts coordinates sent as numbers', () async {
+      final row = await update({'iCloudId': 'cloud-1', 'latitude': 40.7128, 'longitude': -74});
+
+      expect(row.latitude, 40.7128);
+      expect(row.longitude, -74);
+    });
+
+    test('ignores values that cannot be parsed', () async {
+      final row = await update({
+        'iCloudId': 'cloud-1',
+        'createdAt': 'yesterday',
+        'adjustmentTime': true,
+        'latitude': 'north',
+        'longitude': <String>[],
+      });
+
+      expect(row.cloudId, 'cloud-1');
+      expect(row.createdAt, isNull);
+      expect(row.adjustmentTime, isNull);
+      expect(row.latitude, isNull);
+      expect(row.longitude, isNull);
     });
   });
 }

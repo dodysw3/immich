@@ -72,7 +72,7 @@ test('reports the server restart once maintenance has ended', async ({ data, ren
 
 test('renders without a toast when the login fails', async ({ render, api, app }) => {
   const danger = vi.spyOn(toastManager, 'danger');
-  api.on({ maintenanceLogin: () => ({ status: 401, json: { message: 'Invalid token', statusCode: 401 } }) });
+  api.on({ maintenanceLogin: () => ({ status: 401, json: { message: 'Invalid token' } }) });
   history.replaceState({}, '', '?token=invalid');
   await render(Page, load);
 
@@ -96,4 +96,38 @@ test('lists the database backups to restore from', async ({ data, render, settle
   expect(api.maintenanceLogin).toHaveBeenCalledWith({ body: { token: 'secret' } });
   expect(api.listDatabaseBackups).toHaveBeenCalled();
   await expect.element(app.admin.maintenance.backup(filename)).toBeVisible();
+});
+
+const currentBackup = 'immich-db-backup-20260324T110000-v2.2.3-snapshot.sql.gz';
+
+test('accepts backups from the current server version', async ({ data, render, settle, api, app }) => {
+  data.backups.backups.push({ filename: currentBackup, filesize: 1024, timezone: 'UTC' });
+  data.setMaintenanceStatus({ action: MaintenanceAction.SelectDatabaseRestore, active: true });
+  history.replaceState({}, '', '?token=secret');
+  await render(Page, load);
+  await app.maintenanceMode.databaseBackupButton.click();
+
+  await app.maintenanceMode.nextButton.click();
+  await settle();
+
+  expect(api.maintenanceLogin).toHaveBeenCalledWith({ body: { token: 'secret' } });
+  await expect.element(app.admin.maintenance.backup(currentBackup)).toBeVisible();
+  await expect.element(app.admin.maintenance.differentVersionWarning).not.toBeInTheDocument();
+});
+
+test('flags every backup when the server version is unknown', async ({ data, render, settle, api, app }) => {
+  api.on({ getServerVersion: () => ({ status: 500, json: { message: 'Server error' } }) });
+  data.backups.backups.push({ filename: currentBackup, filesize: 1024, timezone: 'UTC' });
+  data.setMaintenanceStatus({ action: MaintenanceAction.SelectDatabaseRestore, active: true });
+  history.replaceState({}, '', '?token=secret');
+  await render(Page, load);
+  await app.maintenanceMode.databaseBackupButton.click();
+
+  await app.maintenanceMode.nextButton.click();
+  await settle();
+
+  expect(api.maintenanceLogin).toHaveBeenCalledWith({ body: { token: 'secret' } });
+  expect(api.getServerVersion).toHaveBeenCalled();
+  await expect.element(app.admin.maintenance.backup(currentBackup)).toBeVisible();
+  await expect.element(app.admin.maintenance.differentVersionWarning).toBeVisible();
 });

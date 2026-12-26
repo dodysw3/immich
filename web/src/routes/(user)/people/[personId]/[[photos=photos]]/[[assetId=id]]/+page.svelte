@@ -11,13 +11,9 @@
   import MenuOption from '#lib/components/shared-components/context-menu/MenuOption.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import Timeline from '#lib/components/timeline/Timeline.svelte';
-  import ChangeDate from '#lib/components/timeline/actions/ChangeDateAction.svelte';
-  import ChangeDescription from '#lib/components/timeline/actions/ChangeDescriptionAction.svelte';
-  import ChangeLocation from '#lib/components/timeline/actions/ChangeLocationAction.svelte';
-  import DeleteAssets from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
+  import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
-  import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
-  import SelectAllAssets from '#lib/components/timeline/actions/SelectAllAction.svelte';
+  import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
   import { PersonPageViewMode, QueryParameter, SessionStorageKey } from '#lib/constants.ts';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
@@ -34,8 +30,8 @@
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { getPersonActions } from '#lib/services/person.service.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
-  import { websocketEvents } from '#lib/stores/websocket.ts';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
+  import { isLoginRoute } from '#lib/utils/navigation.ts';
   import { withUpdateStrategy } from '#lib/utils/person.ts';
   import { normalizeSearchString } from '#lib/utils/string-utils.ts';
   import { type PersonResponseDto } from '@immich/sdk';
@@ -79,9 +75,9 @@
     () => void goto(Route.people()),
   );
   const altNames = $derived([
-    ...new Set(person.otherPeople.map(({ name }) => name).filter((name) => !!name && name !== person.name)),
+    ...new Set(person.otherPeople.map(({ name }) => name ?? '').filter((name) => !!name && name !== person.name)),
   ]);
-  let thumbnailData = $derived(getPeopleThumbnailUrl(person));
+  const thumbnailData = $derived(getPeopleThumbnailUrl(person));
 
   let timelineManager = $state<TimelineManager>() as TimelineManager;
   const options = $derived({ personId: person.id });
@@ -116,12 +112,6 @@
     if (action === 'merge') {
       viewMode = PersonPageViewMode.MERGE_PEOPLE;
     }
-
-    return websocketEvents.on('on_person_thumbnail', (personId: string) => {
-      if (person.id === personId) {
-        thumbnailData = getPeopleThumbnailUrl(person, Date.now().toString());
-      }
-    });
   });
 
   const handleEscape = async () => {
@@ -142,7 +132,7 @@
     if (shallow && type === 'goto') return;
 
     // Prevent setting previousRoute to the current page.
-    if (from?.url && from.route.id !== page.route.id) {
+    if (from?.url && from.route.id !== page.route.id && !isLoginRoute(from.route.id)) {
       previousRoute = from.url.href;
     }
   });
@@ -229,7 +219,7 @@
   const updateName = () =>
     executeMutation(
       () => updatePersonMutation({ success: { toast: 'change_name_successfully' } }),
-      [{ id: person.id, personUpdateDto: withUpdateStrategy({ name: personName }) }],
+      [{ id: person.id, personUpdateDto: withUpdateStrategy({ name: personName || null }) }],
     );
 
   const handleCancelEditName = () => {
@@ -379,7 +369,7 @@
               <EditNameInput
                 {person}
                 bind:suggestedPeople
-                name={person.name}
+                name={person.name ?? ''}
                 bind:isSearchingPeople
                 onChange={handleNameChange}
                 {thumbnailData}
@@ -492,13 +482,11 @@
       <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
       <ActionButton action={Actions.CreateSharedLink} />
 
-      <SelectAllAssets {timelineManager} assetInteraction={assetMultiSelectManager} />
+      <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
 
       <ActionButton action={Actions.AddToAlbum} />
-      <FavoriteAction
-        removeFavorite={assetMultiSelectManager.isAllFavorite}
-        onFavorite={(ids, isFavorite) => timelineManager.update(ids, (asset) => (asset.isFavorite = isFavorite))}
-      />
+      <ActionButton action={Actions.Favorite} />
+      <ActionButton action={Actions.Unfavorite} />
       <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
         <DownloadAction menuItem filename={person.name || 'immich'} />
         <MenuOption
@@ -506,14 +494,14 @@
           text={$t('fix_incorrect_match')}
           onClick={handleReassignAssets}
         />
-        <ChangeDate menuItem />
-        <ChangeDescription menuItem />
-        <ChangeLocation menuItem />
+        <ActionMenuItem action={Actions.ChangeDate} />
+        <ActionMenuItem action={Actions.ChangeDescription} />
+        <ActionMenuItem action={Actions.ChangeLocation} />
         <ActionMenuItem action={Actions.Archive} />
         <ActionMenuItem action={Actions.Unarchive} />
         <ActionMenuItem action={Actions.Tag} />
         <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
-        <DeleteAssets
+        <DeleteAssetsAction
           menuItem
           onAssetDelete={(assetIds) => handleDeleteAssets(assetIds)}
           onUndoDelete={(assets) => handleUndoDeleteAssets(assets)}

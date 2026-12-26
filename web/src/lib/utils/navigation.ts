@@ -23,6 +23,7 @@ export const isSharedLinkRoute = (route?: string | null) =>
 export const isAlbumsRoute = (route?: string | null) => !!route?.startsWith('/(user)/albums/[albumId=id]');
 export const isPeopleRoute = (route?: string | null) => !!route?.startsWith('/(user)/people/[personId]');
 export const isLockedFolderRoute = (route?: string | null) => !!route?.startsWith('/(user)/locked');
+export const isLoginRoute = (route?: string | null) => !!route?.startsWith('/auth/login');
 
 export const isAssetViewerRoute = (
   target?: { route?: { id?: RouteId | null }; params?: Record<string, string> | null } | null,
@@ -152,15 +153,6 @@ export function navigate(change: ImmichRoute, options?: NavOptions): Promise<voi
   // future navigation requests here
   throw `Invalid navigation: ${JSON.stringify(change)}`;
 }
-
-export const clearQueryParam = async (queryParam: string, url: URL) => {
-  if (!url.searchParams.has(queryParam)) {
-    return;
-  }
-
-  url.searchParams.delete(queryParam);
-  await goto(url, { reset: false });
-};
 
 export const setQueryValue = async (queryKey: string, queryValue: string) => {
   const url = location.href;

@@ -14,7 +14,7 @@ import {
   UserAvatarColorSchema,
   UserMetadataKeySchema,
 } from 'src/enum.js';
-import { isoDatetimeToDate } from 'src/validation.js';
+import { dimensionSchema, isoDatetimeToDate, ratingSchema } from 'src/validation.js';
 
 const SyncUserV1Schema = z
   .object({
@@ -87,8 +87,8 @@ export class SyncAssetV1 extends createZodDto({
   livePhotoVideoId: z.string().nullable().describe('Live photo video ID'),
   stackId: z.string().nullable().describe('Stack ID'),
   libraryId: z.string().nullable().describe('Library ID'),
-  width: z.int().nullable().describe('Asset width'),
-  height: z.int().nullable().describe('Asset height'),
+  width: dimensionSchema.nullable().describe('Asset width'),
+  height: dimensionSchema.nullable().describe('Asset height'),
   isEdited: z.boolean().describe('Is edited'),
 }) {}
 
@@ -111,8 +111,8 @@ export class SyncAssetV2 extends createZodDto({
   livePhotoVideoId: z.string().nullable().describe('Live photo video ID'),
   stackId: z.string().nullable().describe('Stack ID'),
   libraryId: z.string().nullable().describe('Library ID'),
-  width: z.int().nullable().describe('Asset width'),
-  height: z.int().nullable().describe('Asset height'),
+  width: dimensionSchema.nullable().describe('Asset width'),
+  height: dimensionSchema.nullable().describe('Asset height'),
   isEdited: z.boolean().describe('Is edited'),
 }) {}
 
@@ -123,8 +123,8 @@ class SyncAssetDeleteV1 extends createZodDto({ assetId: z.uuidv4().describe('Ass
 export class SyncAssetExifV1 extends createZodDto({
   assetId: z.uuidv4().describe('Asset ID'),
   description: z.string().nullable().describe('Description'),
-  exifImageWidth: z.int().nullable().describe('Exif image width'),
-  exifImageHeight: z.int().nullable().describe('Exif image height'),
+  exifImageWidth: dimensionSchema.nullable().describe('Exif image width'),
+  exifImageHeight: dimensionSchema.nullable().describe('Exif image height'),
   fileSizeInByte: z.int().nullable().describe('File size in byte'),
   orientation: z.string().nullable().describe('Orientation'),
   dateTimeOriginal: isoDatetimeToDate.nullable().describe('Date time original'),
@@ -144,7 +144,7 @@ export class SyncAssetExifV1 extends createZodDto({
   iso: z.int().nullable().describe('ISO'),
   exposureTime: z.string().nullable().describe('Exposure time'),
   profileDescription: z.string().nullable().describe('Profile description'),
-  rating: z.int().nullable().describe('Rating'),
+  rating: ratingSchema.nullable().describe('Rating'),
   fps: z.number().meta({ format: 'double' }).nullable().describe('FPS'),
 }) {}
 
@@ -215,6 +215,32 @@ class SyncAlbumV2 extends createZodDto({
 }) {}
 
 @ExtraModel()
+class SyncAlbumV3 extends createZodDto({
+  id: z.uuidv4().describe('Album ID'),
+  name: z.string().describe('Album name'),
+  description: z.string().describe('Album description'),
+  createdAt: isoDatetimeToDate.describe('Created at'),
+  updatedAt: isoDatetimeToDate.describe('Updated at'),
+  thumbnailAssetId: z.string().nullable().describe('Thumbnail asset ID'),
+  isActivityEnabled: z.boolean().describe('Is activity enabled'),
+  order: AssetOrderSchema,
+  isPinned: z.boolean().describe('Is album pinned'),
+}) {}
+
+export function syncAlbumV3ToV2(albumV3: SyncAlbumV3): SyncAlbumV2 {
+  return {
+    createdAt: albumV3.createdAt,
+    description: albumV3.description,
+    id: albumV3.id,
+    isActivityEnabled: albumV3.isActivityEnabled,
+    name: albumV3.name,
+    order: albumV3.order,
+    thumbnailAssetId: albumV3.thumbnailAssetId,
+    updatedAt: albumV3.updatedAt,
+  };
+}
+
+@ExtraModel()
 class SyncAlbumToAssetV1 extends createZodDto({
   albumId: z.uuidv4().describe('Album ID'),
   assetId: z.uuidv4().describe('Asset ID'),
@@ -267,6 +293,10 @@ const SyncAssetFaceV3Schema = SyncAssetFaceV1Schema.extend({
   deletedAt: isoDatetimeToDate.nullable().describe('Face deleted at'),
   isVisible: z.boolean().describe('Is the face visible in the asset'),
 }).meta({ id: 'SyncAssetFaceV3' });
+
+const SyncPendingResetV1Schema = z
+  .object({ type: SyncRequestTypeSchema.describe('Sync request type to reset') })
+  .meta({ id: 'SyncPendingResetV1' });
 
 @ExtraModel()
 class SyncMemoryV1 extends createZodDto(SyncMemoryV1Schema) {}
@@ -376,6 +406,9 @@ class SyncResetV1 extends createZodDto({}) {}
 @ExtraModel()
 class SyncCompleteV1 extends createZodDto({}) {}
 
+@ExtraModel()
+class SyncPendingResetV1 extends createZodDto(SyncPendingResetV1Schema) {}
+
 export type SyncItem = {
   [SyncEntityType.AuthUserV1]: SyncAuthUserV1;
   [SyncEntityType.AuthUserV2]: SyncAuthUserV2;
@@ -399,6 +432,7 @@ export type SyncItem = {
   [SyncEntityType.PartnerAssetExifBackfillV1]: SyncAssetExifV1;
   [SyncEntityType.AlbumV1]: SyncAlbumV1;
   [SyncEntityType.AlbumV2]: SyncAlbumV2;
+  [SyncEntityType.AlbumV3]: SyncAlbumV3;
   [SyncEntityType.AlbumDeleteV1]: SyncAlbumDeleteV1;
   [SyncEntityType.AlbumUserV1]: SyncAlbumUserV1;
   [SyncEntityType.AlbumUserBackfillV1]: SyncAlbumUserV1;
@@ -434,6 +468,7 @@ export type SyncItem = {
   [SyncEntityType.SyncAckV1]: SyncAckV1;
   [SyncEntityType.SyncCompleteV1]: SyncCompleteV1;
   [SyncEntityType.SyncResetV1]: SyncResetV1;
+  [SyncEntityType.SyncPendingResetV1]: SyncPendingResetV1;
 };
 
 export class SyncStreamDto extends createZodDto({

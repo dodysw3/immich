@@ -8,6 +8,7 @@
   import SearchBar from '#lib/components/shared-components/search-bar/SearchBar.svelte';
   import SkipLink from '#lib/elements/SkipLink.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { createQuery } from '#lib/queries/client.ts';
   import { getNotificationsQuery } from '#lib/queries/notification.query.ts';
   import { Route } from '#lib/route.ts';
   import { getGlobalActions } from '#lib/services/app.service.ts';
@@ -16,7 +17,6 @@
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
   import { ActionButton, Button, IconButton, Logo } from '@immich/ui';
   import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu, mdiTextRecognition, mdiTrayArrowUp } from '@mdi/js';
-  import { createQuery } from '@tanstack/svelte-query';
   import { t } from 'svelte-i18n';
   import { page } from '$app/state';
   import ThemeButton from '../ThemeButton.svelte';
@@ -100,7 +100,8 @@
             variant="ghost"
             size="medium"
             color="secondary"
-            >{$t('upload')}
+          >
+            {$t('upload')}
           </Button>
           <IconButton
             color="secondary"

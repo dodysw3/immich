@@ -20,6 +20,28 @@ export class SyncCheckpointRepository {
       .execute();
   }
 
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getPendingResets(sessionId: string, trx?: TransactionHandle) {
+    return (trx?.unwrap() ?? this.db)
+      .selectFrom('session_sync_checkpoint')
+      .select('type')
+      .where('sessionId', '=', sessionId)
+      .where('isPendingReset', '=', sql.lit(true))
+      .execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.TRANSACTION] })
+  getOldest(sessionId: string, trx: TransactionHandle) {
+    return trx
+      .unwrap()
+      .selectFrom('session_sync_checkpoint')
+      .select('createdAt')
+      .where('sessionId', '=', sessionId)
+      .orderBy('createdAt', 'asc')
+      .limit(1)
+      .executeTakeFirst();
+  }
+
   upsertAll(items: Insertable<SessionSyncCheckpointTable>[], trx?: TransactionHandle) {
     return (trx?.unwrap() ?? this.db)
       .insertInto('session_sync_checkpoint')
@@ -39,6 +61,35 @@ export class SyncCheckpointRepository {
       .where('sessionId', '=', sessionId)
       .$if(!!types, (qb) => qb.where('type', 'in', types!))
       .execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID, SyncEntityType.AssetOcrV1] })
+  deletePendingReset(sessionId: string, type: SyncEntityType) {
+    return this.db
+      .deleteFrom('session_sync_checkpoint')
+      .where('sessionId', '=', sessionId)
+      .where('type', '=', type)
+      .where('isPendingReset', '=', sql.lit(true))
+      .execute();
+  }
+
+  /** Open transactions can still commit changes with older ids, so acks have to stay behind them */
+  @GenerateSql()
+  async getMaxAck() {
+    const { rows } = await sql<{ maxAckId: string }>`
+      select
+        left(immich_uuid_v7(least(now(), min(activity.xact_start)) - interval '1 millisecond')::text, 13)
+          || '-7000-8000-000000000000' as "maxAckId"
+      from pg_locks as locks
+      inner join pg_class as class on class.oid = locks.relation
+      inner join pg_stat_activity as activity on activity.pid = locks.pid
+      where locks.mode = 'RowExclusiveLock'
+        and class.relkind = 'r'
+        and class.relname != 'session_sync_checkpoint'
+        and activity.datname = current_database()
+    `.execute(this.db);
+
+    return rows[0];
   }
 
   @GenerateSql({ params: [DummyValue.TRANSACTION] })

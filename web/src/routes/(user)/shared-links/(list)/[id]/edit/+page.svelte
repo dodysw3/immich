@@ -29,13 +29,13 @@
   onResourceDelete(() => `/shared-links/${sharedLink.id}`, onClose);
   const onSubmit = async () => {
     const sharedLinkEditDto = {
-      description,
-      password: password ?? null,
+      description: description || null,
+      password: password || null,
       expiresAt,
       allowUpload,
       allowDownload,
       showMetadata,
-      slug: slug.trim() ?? null,
+      slug: slug.trim() || null,
     };
     await executeMutation(updateSharedLinkMutation, [{ id: sharedLink.id, sharedLinkEditDto }], { onSuccess: onClose });
   };

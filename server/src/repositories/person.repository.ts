@@ -21,14 +21,7 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
 import { PersonTable } from 'src/schema/tables/person.table.js';
-import {
-  PEOPLE_ASSET_VISIBILITIES,
-  anyUuid,
-  dummy,
-  inSharedAlbum,
-  removeUndefinedKeys,
-  withFilePath,
-} from 'src/utils/database.js';
+import { PEOPLE_ASSET_VISIBILITIES, anyUuid, dummy, inSharedAlbum, removeUndefinedKeys, withEdits, withFilePath } from 'src/utils/database.js';
 import { isLeapDayObserved } from 'src/utils/date.js';
 import { paginationHelper, type PaginationOptions } from 'src/utils/pagination.js';
 
@@ -239,6 +232,8 @@ export class PersonRepository {
         .where('asset_face.personGroupId', '=', oldPersonGroupId)
         .where('asset.ownerId', '=', ownerId)
         .executeTakeFirst();
+
+      await trx.insertInto('person_audit').values({ personGroupId: oldPersonGroupId, ownerId }).execute();
 
       return trx
         .updateTable('person')
@@ -762,6 +757,7 @@ export class PersonRepository {
         'asset_exif.orientation as exifOrientation',
       ])
       .select((eb) => withFilePath(eb, AssetFileType.Preview).as('previewPath'))
+      .select(withEdits)
       .where('person.ownerId', '=', ownerId)
       .where('person.personGroupId', '=', personGroupId)
       .where('asset_face.deletedAt', 'is', null)
@@ -1029,6 +1025,12 @@ export class PersonRepository {
       );
 
       await trx
+        .insertInto('person_audit')
+        .columns(['personGroupId', 'ownerId'])
+        .expression((eb) => eb.selectFrom(remapped).select(['mapping.oldId', sql.val(userId).as('ownerId')]))
+        .execute();
+
+      await trx
         .updateTable('person')
         .from(remapped)
         .set((eb) => ({ personGroupId: eb.ref('mapping.newId') }))
@@ -1092,7 +1094,11 @@ export class PersonRepository {
         db
           .insertInto('face_search')
           .values(embeddingsToAdd)
-          .onConflict((oc) => oc.column('faceId').doUpdateSet((eb) => ({ embedding: eb.ref('excluded.embedding') }))),
+          .onConflict((oc) =>
+            oc.column('faceId').doUpdateSet((eb) => ({
+              embedding: eb.ref('excluded.embedding'),
+            })),
+          ),
       );
     }
 

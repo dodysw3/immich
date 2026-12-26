@@ -10,6 +10,7 @@ import { DisableOAuthLogin, EnableOAuthLogin } from 'src/commands/oauth-login.js
 import { DisablePasswordLoginCommand, EnablePasswordLoginCommand } from 'src/commands/password-login.js';
 import { PromptPasswordResetQuestions, ResetAdminPasswordCommand } from 'src/commands/reset-admin-password.command.js';
 import { SchemaCheck } from 'src/commands/schema-check.js';
+import { DisableSetupCommand, EnableSetupCommand } from 'src/commands/setup.js';
 import { TagAudioEventsCommand } from 'src/commands/tag-audio-events.command.js';
 import { VersionCommand } from 'src/commands/version.command.js';
 import { VideoFaceScanCommand } from 'src/commands/video-face-scan.command.js';
@@ -34,4 +35,6 @@ export const commandsAndQuestions = [
   SchemaCheck,
   VideoFaceScanCommand,
   TagAudioEventsCommand,
+  EnableSetupCommand,
+  DisableSetupCommand,
 ];

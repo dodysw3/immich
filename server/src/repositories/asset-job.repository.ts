@@ -7,7 +7,6 @@ import { DummyValue, GenerateSql } from 'src/decorators.js';
 import { AssetFileType, AssetMetadataKey, AssetStatus, AssetType, AssetVisibility } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import {
-  anyUuid,
   asUuid,
   withAudioStream,
   withDefaultVisibility,
@@ -301,8 +300,8 @@ export class AssetJobRepository {
       .selectFrom('asset')
       .select(['asset.id', 'asset.visibility', 'asset.originalPath', 'asset.type'])
       .$call(withExifInner)
-      .select(withEdits)
       .select((eb) => withFaces(eb, true, true))
+      .select(withEdits)
       .select((eb) =>
         jsonObjectFrom(
           eb
@@ -335,22 +334,6 @@ export class AssetJobRepository {
       .executeTakeFirst();
   }
 
-  @GenerateSql({ params: [[DummyValue.UUID]] })
-  getForSyncAssets(ids: string[]) {
-    return this.db
-      .selectFrom('asset')
-      .select([
-        'asset.id',
-        'asset.isOffline',
-        'asset.libraryId',
-        'asset.originalPath',
-        'asset.status',
-        'asset.fileModifiedAt',
-      ])
-      .where('asset.id', '=', anyUuid(ids))
-      .execute();
-  }
-
   @GenerateSql({ params: [DummyValue.UUID] })
   getForAssetDeletion(id: string) {
     return this.db
@@ -380,8 +363,8 @@ export class AssetJobRepository {
                   .select(['stack_asset.id'])
                   .whereRef('stack_asset.stackId', '=', 'stack.id')
                   .whereRef('stack_asset.id', '!=', 'stack.primaryAssetId')
-                  .where('stack_asset.visibility', '=', sql.val(AssetVisibility.Timeline))
-                  .where('stack_asset.status', '!=', sql.val(AssetStatus.Deleted)),
+                  .where('stack_asset.visibility', '=', sql.lit(AssetVisibility.Timeline))
+                  .where('stack_asset.status', '!=', sql.lit(AssetStatus.Deleted)),
               ).as('assets'),
             ])
             .as('stack_result'),
@@ -555,5 +538,15 @@ export class AssetJobRepository {
       .where('asset.visibility', '!=', AssetVisibility.Hidden)
       .where('asset.type', '=', AssetType.Image)
       .stream();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getForAssetUploadCleanupJob(id: string) {
+    return this.db.selectFrom('asset_upload').select('path').where('id', '=', id).executeTakeFirst();
+  }
+
+  @GenerateSql({ params: [DummyValue.DATE], stream: true })
+  streamForAssetUploadCleanupJob(createdBefore: Date) {
+    return this.db.selectFrom('asset_upload').select('id').where('createdAt', '<', createdBefore).stream();
   }
 }

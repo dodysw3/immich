@@ -11,21 +11,26 @@
   <fieldset>
     <Text class="py-5" fontWeight="medium">{$t('library')}</Text>
     <div class="flex flex-wrap gap-2">
-      <SearchButton checked active={filters.isFavorite} onclick={() => (filters.isFavorite = !filters.isFavorite)}
-        >{$t('favorites')}</SearchButton
+      <SearchButton checked active={filters.isFavorite} onclick={() => (filters.isFavorite = !filters.isFavorite)}>
+        {$t('favorites')}
+      </SearchButton>
+      <SearchButton checked active={filters.isArchive} onclick={() => (filters.isArchive = !filters.isArchive)}>
+        {$t('archive')}
+      </SearchButton>
+      <SearchButton
+        checked
+        active={filters.isNotInAlbum}
+        onclick={() => (filters.isNotInAlbum = !filters.isNotInAlbum)}
       >
-      <SearchButton checked active={filters.isArchive} onclick={() => (filters.isArchive = !filters.isArchive)}
-        >{$t('archive')}</SearchButton
-      >
-      <SearchButton checked active={filters.isNotInAlbum} onclick={() => (filters.isNotInAlbum = !filters.isNotInAlbum)}
-        >{$t('search_filter_display_option_not_in_album')}</SearchButton
-      >
+        {$t('search_filter_display_option_not_in_album')}
+      </SearchButton>
       <SearchButton
         checked
         active={filters.withoutAiInterpretation}
         onclick={() => (filters.withoutAiInterpretation = !filters.withoutAiInterpretation)}
-        >{$t('without_ai_interpretation')}</SearchButton
       >
+        {$t('without_ai_interpretation')}
+      </SearchButton>
     </div>
   </fieldset>
 </div>

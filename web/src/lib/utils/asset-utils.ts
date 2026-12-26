@@ -6,7 +6,6 @@ import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { getDownloadInfoMutation } from '#lib/queries/download.query.ts';
-import { Route } from '#lib/route.ts';
 import { locale } from '#lib/stores/preferences.store.ts';
 import { downloadUrlPost } from '#lib/utils.ts';
 import { getByteUnitString } from '#lib/utils/byte-units.ts';
@@ -15,7 +14,6 @@ import { navigate } from '#lib/utils/navigation.ts';
 import { asQueryString } from '#lib/utils/shared-links.ts';
 import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import {
-  AssetVisibility,
   getBaseUrl,
   updateAsset,
   updateAssets,
@@ -77,22 +75,6 @@ const startArchiveDownloads = async (fileName: string, downloadInfo: DownloadRes
   }
 };
 
-/**
-Returns the lowercase filename extension without a dot (.) and
-an empty string when not found.
-*/
-export function getFilenameExtension(filename: string): string {
-  const lastIndex = Math.max(0, filename.lastIndexOf('.'));
-  const startIndex = (lastIndex || Infinity) + 1;
-  return filename.slice(startIndex).toLowerCase();
-}
-
-/** Returns the filename of an asset including file extension */
-export function getAssetFilename(asset: AssetResponseDto): string {
-  const fileExtension = getFilenameExtension(asset.originalPath);
-  return `${asset.originalFileName}.${fileExtension}`;
-}
-
 function isRotated90CW(orientation: number) {
   return [5, 6, 90].includes(orientation);
 }
@@ -149,7 +131,7 @@ export const isFirefox = typeof navigator !== 'undefined' && navigator.userAgent
 async function addSupportedMimeTypes(): Promise<void> {
   const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent); // https://stackoverflow.com/a/23522755
   if (isSafari) {
-    const match = navigator.userAgent.match(/Version\/(\d+)/);
+    const match = /Version\/(\d+)/.exec(navigator.userAgent);
 
     if (!match) {
       return;

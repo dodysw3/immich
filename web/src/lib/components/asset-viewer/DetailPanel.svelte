@@ -5,7 +5,7 @@
   import DetailPanelFileMetadata from '#lib/components/asset-viewer/DetailPanelFileMetadata.svelte';
   import DetailPanelLocation from '#lib/components/asset-viewer/DetailPanelLocation.svelte';
   import DetailPanelPeople from '#lib/components/asset-viewer/DetailPanelPeople.svelte';
-  import DetailPanelRating from '#lib/components/asset-viewer/DetailPanelStarRating.svelte';
+  import DetailPanelStarRating from '#lib/components/asset-viewer/DetailPanelStarRating.svelte';
   import DetailPanelTags from '#lib/components/asset-viewer/DetailPanelTags.svelte';
   import DetailPanelVideoCaptions from '#lib/components/asset-viewer/DetailPanelVideoCaptions.svelte';
   import DetailPanelVideoFaces from '#lib/components/asset-viewer/DetailPanelVideoFaces.svelte';
@@ -13,25 +13,26 @@
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { getAlbumsByAssetQuery } from '#lib/queries/album.query.ts';
-  import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
+  import { createPreloadedQuery, createQuery, queryClient } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
+  import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { Route } from '#lib/route.ts';
-  import { faceManager } from '#lib/stores/face.svelte.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, truncateMiddle } from '#lib/utils.ts';
   import { delay, getDimensions } from '#lib/utils/asset-utils.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { getCameraName } from '#lib/utils/camera-utils.ts';
+  import { getParentPath } from '#lib/utils/tree-utils.ts';
   import {
     AssetMediaSize,
     AssetTypeEnum,
-    getAssetInfo,
     type AlbumResponseDto,
+    type AssetFaceResponseDto,
     type AssetResponseDto,
   } from '@immich/sdk';
   import { Icon, IconButton, Link, LoadingSpinner, Text } from '@immich/ui';
   import { mdiCamera, mdiCameraIris, mdiClose, mdiImageOutline, mdiInformationOutline } from '@mdi/js';
-  import { createQuery } from '@tanstack/svelte-query';
   import { onDestroy } from 'svelte';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -44,10 +45,11 @@
 
   interface Props {
     asset: AssetResponseDto;
+    assetFaces: AssetFaceResponseDto[];
     currentAlbum?: AlbumResponseDto | null;
   }
 
-  let { asset, currentAlbum = null }: Props = $props();
+  let { asset, assetFaces, currentAlbum = null }: Props = $props();
 
   let isOwner = $derived(authManager.authenticated && authManager.user.id === asset.ownerId);
   let latlng = $derived(
@@ -94,10 +96,9 @@
   };
 
   const handleRefreshPeople = async () => {
-    asset = await getAssetInfo({ id: asset.id });
+    asset = await queryClient.query(getAssetInfoQuery({ id: asset.id }));
     assetViewerManager.closeEditFacesPanel();
-    faceManager.clear();
-    await faceManager.getAssetFaces(asset.id);
+    await queryClient.invalidateQueries({ queryKey: QueryKeys.faces({ id: asset.id }) });
   };
 
   onDestroy(() => {
@@ -142,8 +143,8 @@
     {/if}
 
     <DetailPanelDescription {asset} {isOwner} />
-    <DetailPanelRating {asset} {isOwner} />
-    <DetailPanelPeople {asset} {isOwner} {previousRoute} />
+    <DetailPanelStarRating {asset} {isOwner} />
+    <DetailPanelPeople {asset} {assetFaces} {isOwner} {previousRoute} />
     {#if asset.type === AssetTypeEnum.Video}
       <DetailPanelVideoFaces {asset} />
       <DetailPanelVideoCaptions {asset} />

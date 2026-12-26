@@ -10,7 +10,7 @@ import { UserResponseSchema, mapUser } from 'src/dtos/user.dto.js';
 import { AlbumUserRole, AlbumUserRoleSchema, AssetOrder, AssetOrderSchema } from 'src/enum.js';
 import type { MaybeDehydrated } from 'src/types.js';
 import { asDateTimeString } from 'src/utils/date.js';
-import { stringToBool } from 'src/validation.js';
+import { emptyStringToNull, nullToEmptyString, stringToBool } from 'src/validation.js';
 
 const AlbumUserAddSchema = z
   .object({
@@ -40,22 +40,28 @@ const ContributorCountResponseSchema = z
   })
   .meta({ id: 'ContributorCountResponseDto' });
 
+const AlbumContributionResponseSchema = z
+  .object({
+    userId: z.uuidv4().describe('User ID'),
+    assetCount: z.int().min(0).describe('Number of assets the user added to the album'),
+  })
+  .meta({ id: 'AlbumContributionResponseDto' });
+
 export const AlbumResponseSchema = z
   .object({
     id: z.uuidv4().describe('Album ID'),
     albumName: z.string().describe('Album name'),
     description: z
       .string()
+      .nullable()
       .describe('Album description')
-      .meta({
-        ...new HistoryBuilder()
+      .meta(
+        new HistoryBuilder()
           .added('v1')
-          .updated(
-            'v3',
-            'An empty string is returned instead of null for backwards compatibility; null will be returned in v4.',
-          )
+          .updated('v3', 'An empty string is returned instead of null for backwards compatibility.')
+          .noMoreMrEmptyString()
           .getExtensions(),
-      }),
+      ),
     // TODO: use `isoDatetimeToDate` when using `ZodSerializerDto` on the controllers.
     createdAt: z.string().meta({ format: 'date-time' }).describe('Creation date'),
     // TODO: use `isoDatetimeToDate` when using `ZodSerializerDto` on the controllers.
@@ -89,21 +95,27 @@ export const AlbumResponseSchema = z
       .optional()
       .describe('UTC representation of (local) end date (latest asset)'),
     isActivityEnabled: z.boolean().describe('Activity feed enabled'),
+    isPinned: z.boolean().describe('Is album pinned'),
     order: AssetOrderSchema.optional(),
-    contributorCounts: z.array(ContributorCountResponseSchema).optional(),
+    contributorCounts: z
+      .array(ContributorCountResponseSchema)
+      .optional()
+      .describe('Only returned when retrieving a single album. Use the album contributions endpoint instead.')
+      .meta(new HistoryBuilder().added('v2.2.0').deprecated('v4.0.1').getExtensions()),
   })
   .meta({ id: 'AlbumResponseDto' });
 
 export class AlbumUserParamDto extends createZodDto({
   id: z.uuidv4().describe('Album ID'),
-  // TODO: disallow 'me' as a shortcut in v4 and type userId as uuidv4
   userId: z
-    .string()
-    .refine((value) => value === 'me' || z.uuidv4().validate(value), {
-      error: 'Must be a UUID v4 or "me"',
-    })
-    .describe('Album user ID, or "me" to reference the current user.')
-    .meta(new HistoryBuilder().updated('v3', '"me" as a value is deprecated').getExtensions()),
+    .uuidv4()
+    .describe('Album user ID')
+    .meta(
+      new HistoryBuilder()
+        .updated('v3', '"me" as a value is deprecated')
+        .updated('v4.0.0', '"me" is no longer supported; use the user ID instead')
+        .getExtensions(),
+    ),
 }) {}
 
 export class AddUsersDto extends createZodDto({
@@ -114,22 +126,16 @@ export class AlbumUserCreateDto extends createZodDto(AlbumUserCreateSchema) {}
 
 export class CreateAlbumDto extends createZodDto({
   albumName: z.string().describe('Album name'),
-  // TODO: drop the empty-string-to-null transform in v4 (clients should send null)
-  description: z
-    .string()
-    .nullable()
-    .transform((value) => (value === '' ? null : value))
+  description: emptyStringToNull
     .optional()
     .describe('Album description')
-    .meta({
-      ...new HistoryBuilder()
+    .meta(
+      new HistoryBuilder()
         .added('v1')
-        .updated(
-          'v3',
-          'Sending an empty string is deprecated; send null instead. Empty strings will no longer be coerced to null in v4.',
-        )
+        .updated('v3', 'Sending an empty string is deprecated; send null instead.')
+        .noMoreMrEmptyString()
         .getExtensions(),
-    }),
+    ),
   albumUsers: z.array(AlbumUserCreateSchema).optional().describe('Album users'),
   assetIds: z.array(z.uuidv4()).optional().describe('Initial asset IDs'),
 }) {}
@@ -146,24 +152,19 @@ export class AlbumsAddAssetsResponseDto extends createZodDto({
 
 export class UpdateAlbumDto extends createZodDto({
   albumName: z.string().optional().describe('Album name'),
-  // TODO: drop the empty-string-to-null transform in v4 (clients should send null)
-  description: z
-    .string()
-    .nullable()
-    .transform((value) => (value === '' ? null : value))
+  description: emptyStringToNull
     .optional()
     .describe('Album description')
-    .meta({
-      ...new HistoryBuilder()
+    .meta(
+      new HistoryBuilder()
         .added('v1')
-        .updated(
-          'v3',
-          'Sending an empty string is deprecated; send null instead. Empty strings will no longer be coerced to null in v4.',
-        )
+        .updated('v3', 'Sending an empty string is deprecated; send null instead.')
+        .noMoreMrEmptyString()
         .getExtensions(),
-    }),
+    ),
   albumThumbnailAssetId: z.uuidv4().optional().describe('Album thumbnail asset ID'),
   isActivityEnabled: z.boolean().optional().describe('Enable activity feed'),
+  isPinned: z.boolean().optional().describe('Is album pinned'),
   order: AssetOrderSchema.optional(),
 }) {}
 
@@ -191,6 +192,8 @@ export class UpdateAlbumUserDto extends createZodDto({
 
 export class AlbumResponseDto extends createZodDto(AlbumResponseSchema) {}
 
+export class AlbumContributionResponseDto extends createZodDto(AlbumContributionResponseSchema) {}
+
 class AlbumUserResponseDto extends createZodDto(AlbumUserResponseSchema) {}
 
 export type MapAlbumDto = {
@@ -204,6 +207,7 @@ export type MapAlbumDto = {
   updatedAt: Date;
   id: string;
   isActivityEnabled: boolean;
+  isPinned: boolean;
   order: AssetOrder;
 };
 
@@ -234,8 +238,7 @@ export const mapAlbum = (entity: MaybeDehydrated<MapAlbumDto>, { auth }: { auth?
 
   return {
     albumName: entity.albumName,
-    // TODO: return null instead of '' in v4
-    description: entity.description ?? '',
+    description: nullToEmptyString(entity.description),
     albumThumbnailAssetId: entity.albumThumbnailAssetId,
     createdAt: asDateTimeString(entity.createdAt),
     updatedAt: asDateTimeString(entity.updatedAt),
@@ -247,6 +250,7 @@ export const mapAlbum = (entity: MaybeDehydrated<MapAlbumDto>, { auth }: { auth?
     endDate: asDateTimeString(endDate),
     assetCount: entity.assets?.length || 0,
     isActivityEnabled: entity.isActivityEnabled,
+    isPinned: entity.isPinned,
     order: entity.order,
   };
 };

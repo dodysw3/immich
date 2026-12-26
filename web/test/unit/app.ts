@@ -101,6 +101,8 @@ export const createApp = () => {
     explore: {
       recentlyAdded: page.getByRole('button', { name: 'image_alt_text_date', exact: true }),
       assetViewer: page.getByTestId('viewer-content'),
+      closeViewerButton: button('go_back'),
+      unfavoriteButton: button('unfavorite'),
       person: (name: string) => main.getByRole('link').filter({ hasText: name }),
     },
     places: {
@@ -119,6 +121,7 @@ export const createApp = () => {
         backupRestoreButton: page.getByRole('list').getByRole('button', { name: 'restore', exact: true }),
         backupMenuButton: page.getByRole('list').getByRole('button', { name: 'open', exact: true }),
         deleteMenuItem: page.getByRole('menuitem', { name: 'delete', exact: true }),
+        differentVersionWarning: page.getByText('admin.maintenance_restore_backup_different_version', { exact: true }),
       },
       integrityReport: {
         row: tableRow,
@@ -163,12 +166,41 @@ export const createApp = () => {
           presetSelect: page.getByRole('combobox', { name: 'preset', exact: true }),
           templateInput: page.getByRole('textbox', { name: 'template', exact: true }),
         },
+        trash: {
+          enabledSwitch: page.getByRole('switch', { name: 'admin.trash_enabled_description', exact: true }),
+          daysInput: page.getByRole('spinbutton', { name: 'admin.trash_number_of_days', exact: true }),
+        },
+        machineLearning: {
+          urlInput: (index: number) => page.getByRole('textbox', { name: 'url', exact: true }).nth(index),
+          removeUrlButton: (index: number) => button('remove').nth(index),
+          addUrlButton: button('add_url'),
+        },
+        backup: {
+          cronPresetSelect: page.getByRole('combobox', { name: 'admin.cron_expression_presets', exact: true }),
+          cronInput: page.getByRole('textbox', { name: 'admin.cron_expression', exact: true }),
+        },
         notifications: {
           secureSwitch: page.getByRole('switch', { name: 'admin.notification_email_secure', exact: true }),
           sendTestEmailButton: button('admin.notification_email_sent_test_email_button'),
-          testEmailButton: button('admin.notification_email_test_email'),
+          appriseTimeoutInput: page.getByRole('spinbutton', {
+            name: 'admin.notification_apprise_timeout',
+            exact: true,
+          }),
+          sendTestAppriseButton: button('admin.notification_apprise_sent_test_button'),
         },
       },
+    },
+    assetViewer: {
+      descriptionInput: page.getByTestId('autogrow-textarea'),
+    },
+    albumOptions: {
+      text: (text: string) => dialog.getByText(text, { exact: true }),
+      commentsSwitch: dialog.getByRole('switch', { name: 'comments_and_likes', exact: true }),
+    },
+    sharedLinkForm: {
+      slugInput: dialog.getByLabelText('shared_link_custom_url_title', { exact: true }),
+      descriptionInput: dialog.getByLabelText('description', { exact: true }),
+      passwordInput: dialog.getByLabelText('password', { exact: true }),
     },
     albums: {
       createAlbumButton: button('create_album'),
@@ -202,13 +234,14 @@ export const createApp = () => {
       keepAllButton: button('keep_all').first(),
       groupPosition: (current: number, total: number) => page.getByText(`${current} / ${total}`),
       emptyMessage: page.getByText('no_duplicates_found'),
+      infoRows: (name: string) => page.getByTestId('info-row').filter({ has: page.getByText(name, { exact: true }) }),
     },
     tags: {
       createButton: button('create_tag'),
       editButton: button('edit_tag'),
       deleteButton: button('delete_tag'),
       explorerLink: (name: string) => sidebar.getByRole('link', { name, exact: true }),
-      child: (name: string) => main.getByRole('button', { name, exact: true }),
+      child: (name: string) => main.getByRole('link', { name, exact: true }),
       form: {
         tagInput: page.getByLabelText('tag', { exact: true }),
         nameInput: page.getByLabelText('name', { exact: true }),
@@ -235,6 +268,12 @@ export const createApp = () => {
       emptyTrashButton: button('empty_trash'),
       restoreAllButton: button('restore_all'),
       restoreSelectedButton: button('restore'),
+      permanentlyDeleteButton: button('permanently_delete'),
+      emptyPlaceholder: page.getByText('trash_no_results_message', { exact: true }),
+    },
+    purchase: {
+      activatedTitle: page.getByText('purchase_activated_title', { exact: true }),
+      failedAlert: page.getByText('purchase_failed_activation', { exact: true }),
     },
     maintenanceMode: {
       title: page.getByRole('heading', { name: 'maintenance_title', exact: true }),
@@ -250,6 +289,7 @@ export const createApp = () => {
       signUpButton: button('sign_up'),
       changePasswordButton: button('to_change_password'),
       button,
+      link: (name: string) => page.getByRole('link', { name, exact: true }),
       text: (text: string) => page.getByText(text, { exact: true }),
     },
     settings: {
@@ -273,6 +313,8 @@ export const createApp = () => {
         productKeyInput: main.getByPlaceholder(/^IMCL-/),
         removeKeyButton: button('purchase_button_remove_key'),
         removeButton: page.getByRole('dialog').getByRole('button', { name: 'remove', exact: true }),
+        activatedTime: main.getByText('purchase_activated_time', { exact: true }),
+        serverActivated: main.getByText('purchase_settings_server_activated', { exact: true }),
       },
       partners: {
         addButton: button('add_partner'),
@@ -294,6 +336,7 @@ export const createApp = () => {
       menuButton: button('open'),
       openNameEditor: () => (page.getByTitle('edit_name', { exact: true }).element() as HTMLElement).click(),
       nameInput: page.getByPlaceholder('name_or_nickname', { exact: true }),
+      editNameInput: dialog.getByLabelText('name', { exact: true }),
       menuItem: (name: string) => page.getByRole('menuitem', { name, exact: true }),
       altNames: (names: string) => main.getByText(`also_known_as ${names}`, { exact: true }),
       birthDateSegments: dialog.getByRole('spinbutton'),
@@ -314,6 +357,7 @@ export const createApp = () => {
     },
     people: {
       filterSharedByButton: page.getByRole('button', { name: /^shared_by/ }),
+      searchInput: page.getByPlaceholder('search_people'),
       nameInput: (index: number) => main.getByPlaceholder('add_a_name').nth(index),
       cardMenuButton: (index: number) => button('show_person_options').nth(index),
       menuItem: (name: string) => page.getByRole('menuitem', { name, exact: true }),

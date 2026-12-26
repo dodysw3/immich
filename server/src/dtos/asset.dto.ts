@@ -4,7 +4,15 @@ import { HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsSchema } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetType, AssetVisibilitySchema } from 'src/enum.js';
 import { AssetStats } from 'src/repositories/asset.repository.js';
-import { IsNotSiblingOf, isoDatetimeToDate, latitudeSchema, longitudeSchema, stringToBool } from 'src/validation.js';
+import {
+  IsNotSiblingOf,
+  isoDatetimeToDate,
+  latitudeSchema,
+  longitudeSchema,
+  nullAsEmptyString,
+  ratingSchema,
+  stringToBool,
+} from 'src/validation.js';
 
 const AssetAnnotatedOriginalSchema = z
   .object({
@@ -25,14 +33,8 @@ const UpdateAssetBaseSchema = z
     dateTimeOriginal: z.string().optional().describe('Original date and time'),
     latitude: latitudeSchema.optional().describe('Latitude coordinate'),
     longitude: longitudeSchema.optional().describe('Longitude coordinate'),
-    rating: z
-      .int()
-      .min(-1)
-      .max(5)
+    rating: ratingSchema
       .nullish()
-      .refine((v) => v !== 0, {
-        error: 'Rating must be -1 (rejected), 1–5 (starred), or null (unrated); 0 is not valid',
-      })
       .describe('Rating in range [1-5] (starred), -1 (rejected), or null (unrated)')
       .meta({
         ...new HistoryBuilder()
@@ -41,7 +43,10 @@ const UpdateAssetBaseSchema = z
           .updated('v3', 'Using 0 as a rating is no longer valid.')
           .getExtensions(),
       }),
-    description: z.string().optional().describe('Asset description'),
+    description: nullAsEmptyString
+      .optional()
+      .describe('Asset description')
+      .meta(new HistoryBuilder().noMoreMrEmptyString().getExtensions()),
   })
   .refine(
     (data) =>

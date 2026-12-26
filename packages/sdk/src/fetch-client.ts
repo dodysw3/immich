@@ -1,6 +1,6 @@
 /**
  * Immich
- * 3.4.0-rc.0
+ * 4.0.0-rc.0
  * DO NOT MODIFY - This file has been generated using oazapfts.
  * See https://www.npmjs.com/package/oazapfts
  */
@@ -21,11 +21,11 @@ export type UserResponseDto = {
     /** User ID */
     id: string;
     /** User name */
-    name: string;
+    name: string | null;
     /** Profile change date */
     profileChangedAt: string;
     /** Profile image path */
-    profileImagePath: string;
+    profileImagePath: string | null;
 };
 export type ActivityResponseDto = {
     /** Asset ID (if activity is for an asset) */
@@ -63,8 +63,6 @@ export type AdminConfigDatabaseBackupDto = {
     keepLastAmount: number;
 };
 export type AdminConfigBackupsDto = {
-    /** Whether the backups feature is enabled */
-    beta?: boolean;
     database: AdminConfigDatabaseBackupDto;
 };
 export type AdminConfigFFmpegRealtimeDto = {
@@ -177,7 +175,6 @@ export type AdminConfigJobDto = {
     migration: AdminConfigJobSettingsDto;
     notifications: AdminConfigJobSettingsDto;
     ocr: AdminConfigJobSettingsDto;
-    pdfProcessing: AdminConfigJobSettingsDto;
     search: AdminConfigJobSettingsDto;
     sidecar: AdminConfigJobSettingsDto;
     smartSearch: AdminConfigJobSettingsDto;
@@ -216,71 +213,23 @@ export type AdminConfigClipDto = {
     /** Name of the model to use */
     modelName: string;
 };
-export type AdminConfigVideoNearDupDto = {
-    /** Relative duration tolerance as a fraction of the longer video */
-    durationRelTol: number;
-    /** Group near-duplicate videos via frame, audio, and metadata fingerprints when CLIP preview similarity finds none */
-    enabled: boolean;
-    /** Minimum composite similarity before two videos are grouped as near-duplicates */
-    groupThreshold: number;
-    /** Absolute duration tolerance in milliseconds for video near-duplicate candidates */
-    maxDurationDeltaMs: number;
-};
 export type AdminConfigDuplicateDetectionDto = {
     /** Whether the task is enabled */
     enabled: boolean;
     /** Maximum distance threshold for duplicate detection */
     maxDistance: number;
-    /** Exclude duplicate candidates whose OCR text differs materially from the source asset */
-    ocrVeto: boolean;
-    /** Maximum OCR token-bag symmetric difference before a duplicate candidate is vetoed */
-    ocrVetoMaxTokenDiff: number;
-    /** Exclude duplicate PDF candidates whose page count or whole-document text differs from the source asset */
-    pdfVeto: boolean;
-    /** Maximum whole-document PDF text token-bag symmetric difference before a candidate is vetoed */
-    pdfVetoMaxTokenDiff: number;
-    videoNearDup: AdminConfigVideoNearDupDto;
-};
-export type AdminConfigTilingMinDimWithFacesDto = {
-    /** Minimum original image dimension to consider tiling */
-    dim: number;
-    /** Minimum pass-1 face count when original dim threshold is met */
-    faces: number;
-};
-export type AdminConfigTilingTriggersDto = {
-    minDimWithFaces: AdminConfigTilingMinDimWithFacesDto;
-    /** Minimum pass-1 face count to trigger tiling */
-    minPass1Faces: number;
-};
-export type AdminConfigTilingDto = {
-    /** Enable tiled face detection for large/group photos */
-    enabled: boolean;
-    /** Maximum number of tiles before downscaling */
-    maxTiles: number;
-    /** Overlap ratio between adjacent tiles */
-    tileOverlap: number;
-    /** Tile size in pixels for tiled detection */
-    tileSize: number;
-    triggers: AdminConfigTilingTriggersDto;
 };
 export type AdminConfigFacialRecognitionDto = {
     /** Whether the task is enabled */
     enabled: boolean;
-    /** Import person names from other accounts in the same recognition cluster */
-    importNamesFromOtherAccounts: boolean;
     /** Maximum distance threshold for face recognition */
     maxDistance: number;
-    /** Minimum bounding box pixel dimension for face recognition */
-    minFaceSize: number;
     /** Minimum number of faces required for recognition */
     minFaces: number;
     /** Minimum confidence score for face detection */
     minScore: number;
-    /** Minimum detector score when each face is re-checked on a standard crop around it (0 disables the re-check) */
-    minVerifyScore: number;
     /** Name of the model to use */
     modelName: string;
-    tiling: AdminConfigTilingDto;
 };
 export type AdminConfigOcrDto = {
     /** Whether the task is enabled */
@@ -334,10 +283,26 @@ export type AdminConfigNightlyTasksDto = {
     generateMemories: boolean;
     /** Missing thumbnails */
     missingThumbnails: boolean;
+    /** Remove stale uploads */
+    removeStaleUploads: boolean;
     /** Start time (HH:MM) */
     startTime: string;
     /** Sync quota usage */
     syncQuotaUsage: boolean;
+};
+export type AdminConfigAppriseDto = {
+    /** Apprise configuration ID the username and password belong to */
+    configId: string;
+    /** Whether Apprise notifications are enabled */
+    enabled: boolean;
+    /** Apprise API password */
+    password: string;
+    /** Request timeout in seconds */
+    timeout: number;
+    /** Apprise API server URL */
+    url: string;
+    /** Apprise API username */
+    username: string;
 };
 export type AdminConfigSmtpTransportDto = {
     /** SMTP server hostname */
@@ -363,6 +328,7 @@ export type AdminConfigSmtpDto = {
     transport: AdminConfigSmtpTransportDto;
 };
 export type AdminConfigNotificationsDto = {
+    apprise: AdminConfigAppriseDto;
     smtp: AdminConfigSmtpDto;
 };
 export type AdminConfigOAuthDto = {
@@ -457,27 +423,23 @@ export type AdminConfigThemeDto = {
     /** Custom CSS for theming */
     customCss: string;
 };
-export type AdminConfigTranscriptionSearchDto = {
-    /** Additional matching moments returned per video */
-    additionalMoments: number;
-    /** Token coverage weight */
-    coverageWeight: number;
-    /** Strict-word similarity threshold for spelling fallback */
-    fuzzyThreshold: number;
-    /** Minimum query-token coverage */
-    minimumCoverage: number;
-    /** Minimum query-token length for fuzzy matching */
-    minimumFuzzyLength: number;
-    /** Proximity weight */
-    proximityWeight: number;
-    /** Spelling similarity weight */
-    similarityWeight: number;
-};
 export type AdminConfigTrashDto = {
     /** Days */
     days: number;
     /** Enabled */
     enabled: boolean;
+};
+export type AdminConfigUploadDto = {
+    /** Lifetime of an incomplete upload in seconds */
+    maxAge: number;
+    /** Maximum content size of a single upload request in bytes */
+    maxAppendSize: number | null;
+    /** Maximum upload size in bytes */
+    maxSize: number | null;
+    /** Minimum content size of a single upload request in bytes */
+    minAppendSize: number | null;
+    /** Minimum size in bytes of an upload that is not sent in one request */
+    minSize: number;
 };
 export type AdminConfigUserDto = {
     /** Delete delay */
@@ -505,9 +467,26 @@ export type AdminConfigDto = {
     storageTemplate: AdminConfigStorageTemplateDto;
     templates: AdminConfigTemplatesDto;
     theme: AdminConfigThemeDto;
-    transcriptionSearch: AdminConfigTranscriptionSearchDto;
     trash: AdminConfigTrashDto;
+    upload: AdminConfigUploadDto;
     user: AdminConfigUserDto;
+};
+export type AdminConfigFieldSourceDto = {
+    source: ConfigSource;
+    /** Value defined by this source */
+    value: any;
+};
+export type AdminConfigFieldDto = {
+    /** Environment variable that overrides the property */
+    envName: string;
+    /** Whether the value can be changed, which is false when the config file or an environment variable sets it */
+    isEditable: boolean;
+    /** Dotted path of the property, for example "ffmpeg.crf" */
+    key: string;
+    /** Every source that defines the property, lowest priority first */
+    sources: AdminConfigFieldSourceDto[];
+    /** Effective value */
+    value: any;
 };
 export type StorageTemplatePresetDto = {
     /** Example path rendered from the preset */
@@ -662,29 +641,6 @@ export type TestEmailResponseDto = {
     /** Email message ID */
     messageId: string;
 };
-export type TranscriptionCoverageCounts = {
-    complete: number;
-    failed: number;
-    inProgress: number;
-    indexCurrent: number;
-    indexFailed: number;
-    indexPending: number;
-    isolated: {
-        effective: number;
-        stored: number;
-    };
-    missing: number;
-    noAudio: number;
-    noSpeech: number;
-    partial: number;
-};
-export type TranscriptionReconcileResponse = {
-    queued: boolean;
-};
-export type TranscriptionVoiceIsolationResponse = {
-    budget: number;
-    queued: boolean;
-};
 export type UserLicense = {
     /** Activation date */
     activatedAt: string;
@@ -709,13 +665,13 @@ export type UserAdminResponseDto = {
     isAdmin: boolean;
     license: UserLicense | null;
     /** User name */
-    name: string;
+    name: string | null;
     /** OAuth ID */
-    oauthId: string;
+    oauthId: string | null;
     /** Profile change date */
     profileChangedAt: string;
     /** Profile image path */
-    profileImagePath: string;
+    profileImagePath: string | null;
     /** Storage quota in bytes */
     quotaSizeInBytes: number | null;
     /** Storage usage in bytes */
@@ -735,11 +691,11 @@ export type UserAdminCreateDto = {
     /** Grant admin privileges */
     isAdmin?: boolean;
     /** User name */
-    name: string;
+    name: string | null;
     /** Send notification email */
     notify?: boolean;
-    /** User password */
-    password: string;
+    /** User password (required unless OAuth is enabled) */
+    password?: string;
     /** PIN code */
     pinCode?: string | null;
     /** Storage quota in bytes */
@@ -760,7 +716,7 @@ export type UserAdminUpdateDto = {
     /** Grant admin privileges */
     isAdmin?: boolean;
     /** User name */
-    name?: string;
+    name?: string | null;
     /** User password */
     password?: string;
     /** PIN code */
@@ -788,6 +744,20 @@ export type CalendarHeatmapResponseDto = {
 };
 export type AlbumsResponse = {
     defaultAssetOrder: AssetOrder;
+};
+export type AppriseNotificationsResponse = {
+    /** Whether to receive Apprise notifications for album invites */
+    albumInvite: boolean;
+    /** Whether to receive Apprise notifications for album updates */
+    albumUpdate: boolean;
+    /** Whether Apprise notifications are enabled */
+    enabled: boolean;
+    /** Tag to notify in that configuration */
+    tag: string;
+    /** Apprise URLs to notify */
+    urls: string[];
+    /** Whether to notify through the Apprise configuration set by the administrator instead of the URLs */
+    useServerConfig: boolean;
 };
 export type CastResponse = {
     /** Whether Google Cast is enabled */
@@ -858,6 +828,7 @@ export type TagsResponse = {
 };
 export type UserPreferencesResponseDto = {
     albums: AlbumsResponse;
+    appriseNotifications: AppriseNotificationsResponse;
     cast: CastResponse;
     download: DownloadResponse;
     emailNotifications: EmailNotificationsResponse;
@@ -872,6 +843,20 @@ export type UserPreferencesResponseDto = {
 };
 export type AlbumsUpdate = {
     defaultAssetOrder?: AssetOrder;
+};
+export type AppriseNotificationsUpdate = {
+    /** Whether to receive Apprise notifications for album invites */
+    albumInvite?: boolean;
+    /** Whether to receive Apprise notifications for album updates */
+    albumUpdate?: boolean;
+    /** Whether Apprise notifications are enabled */
+    enabled?: boolean;
+    /** Tag to notify in that configuration */
+    tag?: string;
+    /** Apprise URLs to notify */
+    urls?: string[];
+    /** Whether to notify through the Apprise configuration set by the administrator instead of the URLs */
+    useServerConfig?: boolean;
 };
 export type AvatarUpdate = {
     color?: UserAvatarColor;
@@ -945,6 +930,7 @@ export type TagsUpdate = {
 };
 export type UserPreferencesUpdateDto = {
     albums?: AlbumsUpdate;
+    appriseNotifications?: AppriseNotificationsUpdate;
     avatar?: AvatarUpdate;
     cast?: CastUpdate;
     download?: DownloadUpdate;
@@ -966,9 +952,9 @@ export type SessionResponseDto = {
     /** Is current session */
     current: boolean;
     /** Device OS */
-    deviceOS: string;
+    deviceOS: string | null;
     /** Device type */
-    deviceType: string;
+    deviceType: string | null;
     /** Expiration date */
     expiresAt?: string;
     /** Session ID */
@@ -1005,11 +991,12 @@ export type AlbumResponseDto = {
     albumUsers: AlbumUserResponseDto[];
     /** Number of assets */
     assetCount: number;
+    /** Only returned when retrieving a single album. Use the album contributions endpoint instead. */
     contributorCounts?: ContributorCountResponseDto[];
     /** Creation date */
     createdAt: string;
     /** Album description */
-    description: string;
+    description: string | null;
     /** UTC representation of (local) end date (latest asset) */
     endDate?: string;
     /** Has shared link */
@@ -1018,6 +1005,8 @@ export type AlbumResponseDto = {
     id: string;
     /** Activity feed enabled */
     isActivityEnabled: boolean;
+    /** Is album pinned */
+    isPinned: boolean;
     /** Last modified asset timestamp */
     lastModifiedAssetTimestamp?: string;
     order?: AssetOrder;
@@ -1071,6 +1060,8 @@ export type UpdateAlbumDto = {
     description?: string | null;
     /** Enable activity feed */
     isActivityEnabled?: boolean;
+    /** Is album pinned */
+    isPinned?: boolean;
     order?: AssetOrder;
 };
 export type BulkIdsDto = {
@@ -1084,6 +1075,12 @@ export type BulkIdResponseDto = {
     id: string;
     /** Whether operation succeeded */
     success: boolean;
+};
+export type AlbumContributionResponseDto = {
+    /** Number of assets the user added to the album */
+    assetCount: number;
+    /** User ID */
+    userId: string;
 };
 export type MapMarkerResponseDto = {
     /** City name */
@@ -1174,6 +1171,29 @@ export type AssetBulkDeleteDto = {
     /** IDs to process */
     ids: string[];
 };
+export type AssetBulkUpdateDto = {
+    /** Original date and time */
+    dateTimeOriginal?: string;
+    /** Relative time offset in minutes */
+    dateTimeRelative?: number;
+    /** Asset description */
+    description?: string | null;
+    /** Duplicate ID */
+    duplicateId?: string | null;
+    /** Asset IDs to update */
+    ids: string[];
+    /** Mark as favorite */
+    isFavorite?: boolean;
+    /** Latitude coordinate */
+    latitude?: number;
+    /** Longitude coordinate */
+    longitude?: number;
+    /** Rating in range [1-5] (starred), -1 (rejected), or null (unrated) */
+    rating?: number | null;
+    /** Time zone (IANA timezone) */
+    timeZone?: string;
+    visibility?: AssetVisibility;
+};
 export type AssetMetadataUpsertItemDto = {
     /** Metadata key */
     key: string;
@@ -1207,29 +1227,6 @@ export type AssetMediaResponseDto = {
     /** Asset media ID */
     id: string;
     status: AssetMediaStatus;
-};
-export type AssetBulkUpdateDto = {
-    /** Original date and time */
-    dateTimeOriginal?: string;
-    /** Relative time offset in minutes */
-    dateTimeRelative?: number;
-    /** Asset description */
-    description?: string;
-    /** Duplicate ID */
-    duplicateId?: string | null;
-    /** Asset IDs to update */
-    ids: string[];
-    /** Mark as favorite */
-    isFavorite?: boolean;
-    /** Latitude coordinate */
-    latitude?: number;
-    /** Longitude coordinate */
-    longitude?: number;
-    /** Rating in range [1-5] (starred), -1 (rejected), or null (unrated) */
-    rating?: number | null;
-    /** Time zone (IANA timezone) */
-    timeZone?: string;
-    visibility?: AssetVisibility;
 };
 export type AssetBulkUploadCheckItem = {
     /** Base64 or hex encoded SHA1 hash */
@@ -1312,29 +1309,9 @@ export type AssetMetadataBulkResponseDto = {
         [key: string]: any;
     };
 };
-export type RotationSuggestionResponseDto = {
-    abstain: boolean;
-    /** Asset the suggestion belongs to */
-    assetId: string;
-    confidence: number;
-    finishedAt: string;
-    model: string;
-    /** Suggested rotation in degrees clockwise (null when abstaining) */
-    predictedRotation: number | null;
-    /** Content-hashed identity of the run */
-    runKey: string;
-    startedAt: string;
-    status: Status;
-    tier: Tier;
-};
-export type RotationSuggestionListResponseDto = RotationSuggestionResponseDto[];
 export type ExifResponseDto = {
-    /** Bits per sample */
-    bitsPerSample?: number | null;
     /** City name */
     city?: string | null;
-    /** Color space */
-    colorspace?: string | null;
     /** Country name */
     country?: string | null;
     /** Original date/time */
@@ -1353,8 +1330,6 @@ export type ExifResponseDto = {
     fileSizeInByte?: number | null;
     /** Focal length in mm */
     focalLength?: number | null;
-    /** Frame rate in frames per second */
-    fps?: number | null;
     /** ISO sensitivity */
     iso?: number | null;
     /** GPS latitude */
@@ -1371,11 +1346,9 @@ export type ExifResponseDto = {
     modifyDate?: string | null;
     /** Image orientation */
     orientation?: string | null;
-    /** Color profile description */
-    profileDescription?: string | null;
     /** Projection type */
     projectionType?: string | null;
-    /** Rating */
+    /** Rating in range [1-5] (starred), -1 (rejected), or null (unrated) */
     rating?: number | null;
     /** State/province name */
     state?: string | null;
@@ -1384,7 +1357,7 @@ export type ExifResponseDto = {
 };
 export type PersonOtherResponseDto = {
     birthDate: string | null;
-    name: string;
+    name: string | null;
     role: PersonUserRole;
     sharedById: string;
 };
@@ -1395,11 +1368,11 @@ export type PeopleUserResponseDto = {
     /** User ID */
     id: string;
     /** User name */
-    name: string;
+    name: string | null;
     /** Profile change date */
     profileChangedAt: string;
     /** Profile image path */
-    profileImagePath: string;
+    profileImagePath: string | null;
     /** Access role */
     role: PersonUserRole;
 };
@@ -1415,14 +1388,14 @@ export type PersonResponseDto = {
     /** Is hidden */
     isHidden: boolean;
     /** Person name */
-    name: string;
+    name: string | null;
     otherPeople: PersonOtherResponseDto[];
     /** Users that gave the current user access to this person */
     sharedBy: PeopleUserResponseDto[];
     /** Users the current user gave access to this person */
     sharedWith: PeopleUserResponseDto[];
     /** Thumbnail path */
-    thumbnailPath: string;
+    thumbnailPath: string | null;
     /** Last update date */
     updatedAt?: string;
 };
@@ -1496,8 +1469,6 @@ export type AssetResponseDto = {
     /** Owner user ID */
     ownerId: string;
     people?: PersonResponseDto[];
-    /** Is resized */
-    resized?: boolean;
     stack?: AssetStackResponseDto | null;
     tags?: TagResponseDto[];
     /** Thumbhash for thumbnail generation (base64) also used as the c query param for thumbnail cache busting. */
@@ -1513,7 +1484,7 @@ export type UpdateAssetDto = {
     /** Original date and time */
     dateTimeOriginal?: string;
     /** Asset description */
-    description?: string;
+    description?: string | null;
     /** Mark as favorite */
     isFavorite?: boolean;
     /** Latitude coordinate */
@@ -1525,45 +1496,6 @@ export type UpdateAssetDto = {
     /** Rating in range [1-5] (starred), -1 (rejected), or null (unrated) */
     rating?: number | null;
     visibility?: AssetVisibility;
-};
-export type ReviewGeoGuessDto = {
-    action: Action;
-    index: number;
-    runKey: string;
-};
-export type AudioStreamResponseDto = {
-    /** Audio bitrate in bits per second */
-    bitrate?: number | null;
-    /** Audio codec name */
-    codecName?: string | null;
-    /** Audio codec profile number */
-    profile?: number | null;
-};
-export type VideoStreamResponseDto = {
-    /** Video bitrate in bits per second */
-    bitrate?: number | null;
-    /** Video codec name */
-    codecName?: string | null;
-    /** Dolby Vision level */
-    dvLevel?: number | null;
-    /** Dolby Vision profile */
-    dvProfile?: number | null;
-    /** Container format long name */
-    formatLongName?: string | null;
-    /** Container format name */
-    formatName?: string | null;
-    /** Frame count */
-    frameCount?: number | null;
-    /** Codec level number */
-    level?: number | null;
-    /** Pixel format */
-    pixelFormat?: string | null;
-    /** Codec profile number */
-    profile?: number | null;
-};
-export type AvMetadataResponseDto = {
-    audioStream?: AudioStreamResponseDto | null;
-    videoStream?: VideoStreamResponseDto | null;
 };
 export type CropParameters = {
     /** Height of the crop */
@@ -1644,75 +1576,11 @@ export type AssetOcrResponseDto = {
     /** Normalized y coordinate of box corner 4 (0-1) */
     y4: number;
 };
-export type RotationSuggestionDismissDto = {
-    /** Target a specific run; defaults to the latest run */
-    runKey?: string;
-};
-export type VideoTranscriptSegmentResponseDto = {
-    /** Segment end offset in milliseconds */
-    endMs: number;
-    /** Segment start offset in milliseconds */
-    startMs: number;
-    /** Transcribed speech text */
-    text: string;
-};
-export type VideoTranscriptResponseDto = {
-    /** Detected language code (ISO 639-1), if known */
-    language?: string | null;
-    /** Ordered speech transcript segments */
-    segments: VideoTranscriptSegmentResponseDto[];
-};
-export type VideoFaceDto = {
-    assetFaceId: string | null;
-    /** Timestamp of the representative frame */
-    bestFrameMs: number;
-    /** Earliest sighting timestamp */
-    firstObservedMs: number;
-    /** Single sighting below the stricter quality bar */
-    flagged: boolean;
-    id: string;
-    /** Latest sighting timestamp */
-    lastObservedMs: number;
-    personGroupId: string | null;
-    /** Owner's person name, if assigned or matched */
-    personName: string | null;
-    sightingCount: number;
-    sightings: {
-        imageHeight: number;
-        /** Decoded frame dimensions the box is relative to */
-        imageWidth: number;
-        /** Detection score */
-        score: number;
-        /** Decoded presentation timestamp of the sighting */
-        timeMs: number;
-        /** Pixel box in the decoded frame (≤1440px long edge) */
-        x1: number;
-        x2: number;
-        y1: number;
-        y2: number;
-    }[];
-};
-export type VideoFaceRunDto = {
-    configHash: string;
-    /** Video timeline duration */
-    durationMs: number;
-    finishedAt: string | null;
-    firstSampledMs: number;
-    framesAnalyzed: number;
-    identities: number;
-    lastSampledMs: number;
-    outcome: Outcome;
-};
-export type VideoFacesResponseDto = {
-    faces: VideoFaceDto[];
-    /** Latest scan run, null when never scanned */
-    run: VideoFaceRunDto | null;
-};
 export type SignUpDto = {
     /** User email */
     email: string;
     /** User name */
-    name: string;
+    name: string | null;
     /** User password */
     password: string;
 };
@@ -1724,11 +1592,19 @@ export type ChangePasswordDto = {
     /** Current password */
     password: string;
 };
-export type LoginCredentialDto = {
-    /** User email */
-    email: string;
-    /** User password */
-    password: string;
+export type AuthCodeCreateDto = {
+    /** PKCE code challenge (S256, base64url) */
+    codeChallenge: string;
+};
+export type AuthCodeResponseDto = {
+    /** One-time code */
+    code: string;
+};
+export type AuthCodeExchangeDto = {
+    /** One-time code */
+    code: string;
+    /** PKCE code verifier (base64url) */
+    codeVerifier: string;
 };
 export type LoginResponseDto = {
     /** Access token */
@@ -1738,15 +1614,21 @@ export type LoginResponseDto = {
     /** Is onboarded */
     isOnboarded: boolean;
     /** User name */
-    name: string;
+    name: string | null;
     /** Profile image path */
-    profileImagePath: string;
+    profileImagePath: string | null;
     /** Should change password */
     shouldChangePassword: boolean;
     /** User email */
     userEmail: string;
     /** User ID */
     userId: string;
+};
+export type LoginCredentialDto = {
+    /** User email */
+    email: string;
+    /** User password */
+    password: string;
 };
 export type LogoutResponseDto = {
     /** Redirect URI */
@@ -1757,25 +1639,25 @@ export type LogoutResponseDto = {
 export type PinCodeResetDto = {
     /** User password (required if PIN code is not provided) */
     password?: string;
-    /** New PIN code (4-6 digits) */
+    /** New PIN code (6 digits) */
     pinCode?: string;
 };
 export type PinCodeSetupDto = {
-    /** PIN code (4-6 digits) */
+    /** PIN code (6 digits) */
     pinCode: string;
 };
 export type PinCodeChangeDto = {
-    /** New PIN code (4-6 digits) */
+    /** New PIN code (6 digits) */
     newPinCode: string;
     /** User password (required if PIN code is not provided) */
     password?: string;
-    /** New PIN code (4-6 digits) */
+    /** New PIN code (6 digits) */
     pinCode?: string;
 };
 export type SessionUnlockDto = {
     /** User password (required if PIN code is not provided) */
     password?: string;
-    /** New PIN code (4-6 digits) */
+    /** New PIN code (6 digits) */
     pinCode?: string;
 };
 export type AuthStatusResponseDto = {
@@ -1866,11 +1748,16 @@ export type UserConfigMapDto = {
     /** Light map style URL */
     lightStyle: string;
 };
+export type UserConfigAppriseDto = {
+    /** Whether Apprise notifications are enabled */
+    enabled: boolean;
+};
 export type UserConfigSmtpDto = {
     /** Whether SMTP email notifications are enabled */
     enabled: boolean;
 };
 export type UserConfigNotificationsDto = {
+    apprise: UserConfigAppriseDto;
     smtp: UserConfigSmtpDto;
 };
 export type UserConfigOAuthDto = {
@@ -1976,66 +1863,6 @@ export type DuplicateResolveDto = {
     /** List of duplicate groups to resolve */
     groups: DuplicateResolveGroupDto[];
 };
-export type ExternalOcrFailureDto = {
-    /** External OCR provider identifier */
-    provider: string;
-    /** Failure reason */
-    reason: string;
-    /** Whether the failure is retriable */
-    retriable: boolean;
-    /** Number of retries attempted */
-    retryCount: number;
-};
-export type ExternalOcrLineDto = {
-    /** Detection confidence */
-    boxScore: number;
-    /** Recognized text */
-    text: string;
-    /** Text recognition confidence */
-    textScore: number;
-    /** Bounding box x1 */
-    x1: number;
-    /** Bounding box x2 */
-    x2: number;
-    /** Bounding box x3 */
-    x3: number;
-    /** Bounding box x4 */
-    x4: number;
-    /** Bounding box y1 */
-    y1: number;
-    /** Bounding box y2 */
-    y2: number;
-    /** Bounding box y3 */
-    y3: number;
-    /** Bounding box y4 */
-    y4: number;
-};
-export type ExternalOcrResultDto = {
-    /** Language hint */
-    language?: string;
-    /** OCR result lines */
-    lines: ExternalOcrLineDto[];
-    /** OCR write mode */
-    mode: Mode;
-    /** Model family/name */
-    model: string;
-    /** Model revision for reprocessing control */
-    modelRevision: string;
-    /** External OCR completion timestamp (ISO 8601) */
-    processedAt: string;
-    /** External OCR provider identifier */
-    provider: string;
-    /** Pre-tokenized search text */
-    searchText?: string;
-    /** SHA256 of original source bytes */
-    sourceChecksum: string;
-};
-export type ExternalOcrWriteResponseDto = {
-    /** Length of generated search text */
-    searchTextLength: number;
-    /** Number of records written */
-    written: number;
-};
 export type AssetFaceResponseDto = {
     /** Bounding box X1 coordinate */
     boundingBoxX1: number;
@@ -2107,35 +1934,24 @@ export type QueueResponseLegacyDto = {
     queueStatus: QueueStatusLegacyDto;
 };
 export type QueuesResponseLegacyDto = {
-    aiGeolocation: QueueResponseLegacyDto;
-    aiInterpretSearch: QueueResponseLegacyDto;
     backgroundTask: QueueResponseLegacyDto;
     backupDatabase: QueueResponseLegacyDto;
     duplicateDetection: QueueResponseLegacyDto;
     editor: QueueResponseLegacyDto;
     faceDetection: QueueResponseLegacyDto;
     facialRecognition: QueueResponseLegacyDto;
-    imageInterpretation: QueueResponseLegacyDto;
-    imageInterpretationPublic: QueueResponseLegacyDto;
     integrityCheck: QueueResponseLegacyDto;
     library: QueueResponseLegacyDto;
     metadataExtraction: QueueResponseLegacyDto;
     migration: QueueResponseLegacyDto;
     notifications: QueueResponseLegacyDto;
     ocr: QueueResponseLegacyDto;
-    orientationSuggestion: QueueResponseLegacyDto;
-    pdfProcessing: QueueResponseLegacyDto;
-    placeProfile: QueueResponseLegacyDto;
     search: QueueResponseLegacyDto;
     sidecar: QueueResponseLegacyDto;
     smartSearch: QueueResponseLegacyDto;
     storageTemplateMigration: QueueResponseLegacyDto;
     thumbnailGeneration: QueueResponseLegacyDto;
-    transcriptIndexSync: QueueResponseLegacyDto;
-    videoCaptioning: QueueResponseLegacyDto;
     videoConversion: QueueResponseLegacyDto;
-    videoFaceScan: QueueResponseLegacyDto;
-    videoTranscription: QueueResponseLegacyDto;
     workflow: QueueResponseLegacyDto;
 };
 export type JobCreateDto = {
@@ -2291,6 +2107,12 @@ export type NotificationUpdateAllDto = {
     /** Date when notifications were read */
     readAt?: string | null;
 };
+export type AppriseTagsResponseDto = {
+    /** Whether the Apprise configuration set by the administrator can be used */
+    enabled: boolean;
+    /** Tags in that configuration */
+    tags: string[];
+};
 export type NotificationUpdateDto = {
     /** Date when notification was read */
     readAt?: string | null;
@@ -2328,11 +2150,11 @@ export type PartnerResponseDto = {
     /** Show in timeline */
     inTimeline?: boolean;
     /** User name */
-    name: string;
+    name: string | null;
     /** Profile change date */
     profileChangedAt: string;
     /** Profile image path */
-    profileImagePath: string;
+    profileImagePath: string | null;
 };
 export type PartnerCreateDto = {
     /** User ID to share with */
@@ -2407,7 +2229,7 @@ export type PersonCreateDto = {
     /** Person visibility (hidden) */
     isHidden?: boolean;
     /** Person name */
-    name?: string;
+    name?: string | null;
 };
 export type PeopleUpdateItem = {
     /** Person date of birth */
@@ -2423,7 +2245,7 @@ export type PeopleUpdateItem = {
     /** Person visibility (hidden) */
     isHidden?: boolean;
     /** Person name */
-    name?: string;
+    name?: string | null;
     /** Restrict the update to the person record of this User ID */
     userId?: string;
 };
@@ -2434,22 +2256,6 @@ export type PeopleUpdateDto = {
 export type MergePersonDto = {
     /** Person IDs to merge */
     ids: string[];
-};
-export type RecentlyMatchedItemDto = {
-    /** Asset ID of the matched face */
-    assetId: string;
-    /** Person ID the face was matched to */
-    personId: string;
-    /** Person name, empty when the person is unnamed */
-    personName: string;
-    /** When this asset-person pair was last matched by recognition */
-    recognizedAt: string;
-};
-export type RecentlyMatchedResponseDto = {
-    /** Asset-person pairs ordered by recognition recency */
-    items: RecentlyMatchedItemDto[];
-    /** Total number of recent asset-person pairs */
-    total: number;
 };
 export type PersonUsersDeleteDto = {
     /** Person ID */
@@ -2497,75 +2303,9 @@ export type PersonUpdateDto = {
     /** Person visibility (hidden) */
     isHidden?: boolean;
     /** Person name */
-    name?: string;
+    name?: string | null;
     /** Restrict the update to the person record of this User ID */
     userId?: string;
-};
-export type PersonAssetsResponseDto = {
-    /** Assets sorted by recognition time */
-    assets: {
-        /** Base64 encoded SHA1 hash */
-        checksum: string;
-        /** The UTC timestamp when the asset was originally uploaded to Immich. */
-        createdAt: string;
-        /** Duplicate group ID */
-        duplicateId?: string | null;
-        /** Video/gif duration in milliseconds (null for static images) */
-        duration: number | null;
-        exifInfo?: ExifResponseDto;
-        /** The actual UTC timestamp when the file was created/captured, preserving timezone information. This is the authoritative timestamp for chronological sorting within timeline groups. Combined with timezone data, this can be used to determine the exact moment the photo was taken. */
-        fileCreatedAt: string;
-        /** The UTC timestamp when the file was last modified on the filesystem. This reflects the last time the physical file was changed, which may be different from when the photo was originally taken. */
-        fileModifiedAt: string;
-        /** Whether asset has metadata */
-        hasMetadata: boolean;
-        /** Asset height */
-        height: number | null;
-        /** Asset ID */
-        id: string;
-        /** Is archived */
-        isArchived: boolean;
-        /** Is edited */
-        isEdited: boolean;
-        /** Is favorite */
-        isFavorite: boolean;
-        /** Is offline */
-        isOffline: boolean;
-        /** Is trashed */
-        isTrashed: boolean;
-        /** Library ID */
-        libraryId?: string | null;
-        /** Live photo video ID */
-        livePhotoVideoId?: string | null;
-        /** The local date and time when the photo/video was taken, derived from EXIF metadata. This represents the photographer's local time regardless of timezone, stored as a timezone-agnostic timestamp. Used for timeline grouping by "local" days and months. */
-        localDateTime: string;
-        /** Original file name */
-        originalFileName: string;
-        /** Original MIME type */
-        originalMimeType?: string;
-        /** Original file path */
-        originalPath: string;
-        owner?: UserResponseDto;
-        /** Owner user ID */
-        ownerId: string;
-        people?: PersonResponseDto[];
-        /** When the face was matched to this person */
-        recognizedAt: string;
-        /** Is resized */
-        resized?: boolean;
-        stack?: AssetStackResponseDto | null;
-        tags?: TagResponseDto[];
-        /** Thumbhash for thumbnail generation (base64) also used as the c query param for thumbnail cache busting. */
-        thumbhash: string | null;
-        "type": AssetTypeEnum;
-        /** The UTC timestamp when the asset record was last updated in the database. This is automatically maintained by the database and reflects when any field in the asset was last modified. */
-        updatedAt: string;
-        visibility: AssetVisibility;
-        /** Asset width */
-        width: number | null;
-    }[];
-    /** Total number of assets */
-    total: number;
 };
 export type AssetFaceUpdateItem = {
     /** Asset ID */
@@ -2582,73 +2322,6 @@ export type AssetFaceUpdateDto = {
 export type PersonStatisticsResponseDto = {
     /** Number of assets */
     assets: number;
-};
-export type PlaceProfileResponseDto = {
-    coherence: number | null;
-    createdAt: string;
-    descriptorError: string | null;
-    descriptorKeywords: string[] | null;
-    descriptorMode: ("vision" | "text") | null;
-    descriptorStale: boolean;
-    descriptorStatus: DescriptorStatus;
-    descriptorText: string | null;
-    exemplarCount: number;
-    id: string;
-    latitude: number | null;
-    longitude: number | null;
-    name: string;
-    ownerId: string;
-    pinSource: ("manual" | "exemplars") | null;
-    updatedAt: string;
-};
-export type PlaceProfileCreateDto = {
-    /** Exemplar photo IDs, all of the same place */
-    assetIds: string[];
-    /** Place name */
-    name: string;
-};
-export type PlaceProfileUpdateDto = {
-    /** Place pin; null clears it */
-    latitude?: number | null;
-    /** Place pin; null clears it */
-    longitude?: number | null;
-    name?: string;
-};
-export type PlaceProfileAssetIdsDto = {
-    /** Matched assets to write the place pin onto */
-    assetIds: string[];
-};
-export type PlaceApplyLocationResponseDto = {
-    /** Assets that received the pin */
-    applied: number;
-    /** Assets skipped (already had coordinates, not visible, or pinned) */
-    skipped: number;
-};
-export type PlaceProfileAssetsAddDto = {
-    /** Additional exemplar photo IDs */
-    assetIds: string[];
-};
-export type PlaceDismissDto = {
-    /** Matched assets to dismiss as "not this place" */
-    assetIds: string[];
-};
-export type PlaceSearchDto = {
-    /** Also return the profile exemplar photos */
-    includeExemplars?: boolean;
-    /** Page number (default 1) */
-    page?: number;
-    /** Page size (default 100) */
-    size?: number;
-};
-export type PlaceSearchItemDto = {
-    asset: AssetResponseDto;
-    branches: PlaceSearchBranch[];
-    /** Weighted RRF score across branches */
-    score: number;
-};
-export type PlaceSearchResponseDto = {
-    items: PlaceSearchItemDto[];
-    nextPage: number | null;
 };
 export type PluginMethodResponseDto = {
     /** Description */
@@ -2778,64 +2451,6 @@ export type QueueJobResponseDto = {
     /** Job creation timestamp */
     timestamp: number;
 };
-export type AiInterpretSearchDto = {
-    /** Filter by city name (null = no city) */
-    city?: string | null;
-    /** Filter by country name (null = no country) */
-    country?: string | null;
-    /** Filter by presence of a completed AI interpretation */
-    hasAiInterpretation?: boolean;
-    /** Filter by favorite status */
-    isFavorite?: boolean;
-    /** Filter assets not in any album */
-    isNotInAlbum?: boolean;
-    /** Filter by lens model (null = no lens) */
-    lensModel?: string | null;
-    /** Filter by camera make (null = no make) */
-    make?: string | null;
-    /** Filter by camera model (null = no model) */
-    model?: string | null;
-    /** Page number */
-    page?: number;
-    /** Filter by person IDs (all must match) */
-    personIds?: string[];
-    /** Natural language query against AI interpretations */
-    q: string;
-    /** Filter by rating (null = unrated) */
-    rating?: number | null;
-    /** Number of results to return */
-    size?: number;
-    /** Filter by state/province name (null = no state) */
-    state?: string | null;
-    /** Filter by tag IDs (all must match; null = untagged) */
-    tagIds?: string[] | null;
-    /** Filter by taken date (after) */
-    takenAfter?: string;
-    /** Filter by taken date (before) */
-    takenBefore?: string;
-    /** Filter by asset type */
-    "type"?: AssetTypeEnum;
-    /** Filter by visibility */
-    visibility?: AssetVisibility;
-    /** Include stacked assets */
-    withStacked?: boolean;
-};
-export type AiInterpretSearchItemDto = {
-    asset: AssetResponseDto;
-    /** Search branch that contributed the best rank for this result */
-    branch: Branch;
-    /** Reciprocal rank fusion score of this result */
-    score: number;
-};
-export type AiInterpretSearchResponseDto = {
-    /** Number of results on this page */
-    count: number;
-    items: AiInterpretSearchItemDto[];
-    /** Next page number, if more results are available */
-    nextPage: string | null;
-    /** Total number of fused results in the current window */
-    total: number;
-};
 export type SearchExploreItem = {
     data: AssetResponseDto;
     /** Explore value */
@@ -2944,8 +2559,6 @@ export type SearchFilterBranch = {
     description?: StringPatternFilter;
     encodedVideoPath?: StringFilter;
     fileSizeInBytes?: NumberFilter;
-    /** Whether any AI image interpretation has completed with a result */
-    hasAiInterpretation?: BoolFilter;
     hasAlbums?: BoolFilter;
     hasPeople?: BoolFilter;
     hasTags?: BoolFilter;
@@ -2980,8 +2593,6 @@ export type SearchFilter = {
     description?: StringPatternFilter;
     encodedVideoPath?: StringFilter;
     fileSizeInBytes?: NumberFilter;
-    /** Whether any AI image interpretation has completed with a result */
-    hasAiInterpretation?: BoolFilter;
     hasAlbums?: BoolFilter;
     hasPeople?: BoolFilter;
     hasTags?: BoolFilter;
@@ -3032,8 +2643,6 @@ export type MetadataSearchDto = {
     /** Filter by encoded video file path */
     encodedVideoPath?: string;
     filter?: SearchFilter;
-    /** Filter by presence of a completed AI image interpretation */
-    hasAiInterpretation?: boolean;
     /** Filter by asset ID */
     id?: string;
     /** Filter by encoded status */
@@ -3102,39 +2711,16 @@ export type MetadataSearchDto = {
     /** Include stacked assets */
     withStacked?: boolean;
 };
-export type SearchFacetCountResponseDto = {
-    /** Number of assets with this facet value */
-    count: number;
-    /** Facet value */
-    value: string;
-};
-export type SearchFacetResponseDto = {
-    counts: SearchFacetCountResponseDto[];
-    /** Facet field name */
-    fieldName: string;
-};
-export type SearchAlbumResponseDto = {
-    /** Number of albums in this page */
-    count: number;
-    facets: SearchFacetResponseDto[];
-    items: AlbumResponseDto[];
-    /** Total number of matching albums */
-    total: number;
-};
 export type SearchAssetResponseDto = {
     /** Number of assets in this page */
     count: number;
-    facets: SearchFacetResponseDto[];
     items: AssetResponseDto[];
     /** Cursor for the next page of results */
     nextCursor: string | null;
     /** Next page token */
     nextPage: string | null;
-    /** Total number of matching assets */
-    total: number;
 };
 export type SearchResponseDto = {
-    albums: SearchAlbumResponseDto;
     assets: SearchAssetResponseDto;
 };
 export type PlacesResponseDto = {
@@ -3161,8 +2747,6 @@ export type RandomSearchDto = {
     /** Filter by creation date (before) */
     createdBefore?: string;
     filter?: SearchFilter;
-    /** Filter by presence of a completed AI image interpretation */
-    hasAiInterpretation?: boolean;
     /** Filter by encoded status */
     isEncoded?: boolean;
     /** Filter by favorite status */
@@ -3227,9 +2811,9 @@ export type SmartSearchDto = {
     createdAfter?: string;
     /** Filter by creation date (before) */
     createdBefore?: string;
+    /** Cursor for the next page of results */
+    cursor?: string;
     filter?: SearchFilter;
-    /** Filter by presence of a completed AI image interpretation */
-    hasAiInterpretation?: boolean;
     /** Filter by encoded status */
     isEncoded?: boolean;
     /** Filter by favorite status */
@@ -3301,8 +2885,6 @@ export type StatisticsSearchDto = {
     /** Filter by description text */
     description?: string;
     filter?: SearchFilter;
-    /** Filter by presence of a completed AI image interpretation */
-    hasAiInterpretation?: boolean;
     /** Filter by encoded status */
     isEncoded?: boolean;
     /** Filter by favorite status */
@@ -3349,117 +2931,6 @@ export type StatisticsSearchDto = {
 export type SearchStatisticsResponseDto = {
     /** Total number of matching assets */
     total: number;
-};
-export type TranscriptionSearchDto = {
-    /** Filter by city name (null = no city) */
-    city?: string | null;
-    /** Filter by country name (null = no country) */
-    country?: string | null;
-    /** Opaque pagination cursor from a previous page */
-    cursor?: string;
-    /** Include score components and scoped coverage counts (diagnostics) */
-    explain?: boolean;
-    /** Filter by favorite status */
-    isFavorite?: boolean;
-    /** Filter assets not in any album */
-    isNotInAlbum?: boolean;
-    /** Filter by lens model (null = no lens) */
-    lensModel?: string | null;
-    /** Filter by camera make (null = no make) */
-    make?: string | null;
-    /** Filter by camera model (null = no model) */
-    model?: string | null;
-    /** Filter by person IDs (all must match) */
-    personIds?: string[];
-    /** Spoken words to search for (exact-first, spelling fallback) */
-    q: string;
-    /** Filter by rating (null = unrated) */
-    rating?: number | null;
-    /** Videos per page */
-    size?: number;
-    /** Filter by state/province name (null = no state) */
-    state?: string | null;
-    /** Filter by tag IDs (all must match; null = untagged) */
-    tagIds?: string[] | null;
-    /** Filter by taken date (after) */
-    takenAfter?: string;
-    /** Filter by taken date (before) */
-    takenBefore?: string;
-    /** Filter by visibility */
-    visibility?: AssetVisibility;
-    /** Include stacked assets */
-    withStacked?: boolean;
-};
-export type TranscriptionCoverageDto = {
-    indexErrors: number;
-    indexedVideos: number;
-    pendingIndex: number;
-    totalVideos: number;
-};
-export type TranscriptionSearchSpanDto = {
-    /** UTF-16 end offset of the matched text within the snippet */
-    end: number;
-    /** UTF-16 start offset of the matched text within the snippet */
-    start: number;
-};
-export type TranscriptionMatchDto = {
-    /** Score components (opt-in diagnostics) */
-    components?: {
-        coverage: number;
-        proximity: number;
-        similarity: number;
-    };
-    endMs: number;
-    firstSegment: number;
-    lastSegment: number;
-    /** Opaque passage id (used for moment retrieval and frame resolution) */
-    passageId: string;
-    /** Source transcript content revision */
-    revision: string;
-    /** Source transcription run identity */
-    runKey: string;
-    /** Normalized within-tier score */
-    score: number;
-    /** Original transcript text of the passage */
-    snippet: string;
-    /** Matched text spans within the snippet (never HTML) */
-    spans: TranscriptionSearchSpanDto[];
-    /** Match moment: the start of the first matched segment (segment precision, not word alignment) */
-    startMs: number;
-    tier: Tier2;
-    /** Contributing segment range (first:last) */
-    windowId: string;
-};
-export type TranscriptionSearchItemDto = {
-    /** Distinct additional matching moments */
-    additionalMatches: TranscriptionMatchDto[];
-    asset: AssetResponseDto;
-    bestMatch: TranscriptionMatchDto;
-    /** Total distinct matching moments for this video */
-    matchCount: number;
-};
-export type TranscriptionSearchResponseDto = {
-    /** Ranking configuration identity; cursors are invalid after a change */
-    configVersion: string;
-    /** Videos on this page */
-    count: number;
-    /** Scoped coverage counts (opt-in diagnostics) */
-    coverage?: TranscriptionCoverageDto;
-    items: TranscriptionSearchItemDto[];
-    nextCursor: string | null;
-};
-export type TranscriptionMomentsDto = {
-    assetId: string;
-    cursor?: string;
-    q: string;
-    /** Moments per page */
-    size?: number;
-};
-export type TranscriptionMomentsResponseDto = {
-    configVersion: string;
-    count: number;
-    moments: TranscriptionMatchDto[];
-    nextCursor: string | null;
 };
 export type ServerAboutResponseDto = {
     /** Build identifier */
@@ -3544,10 +3015,6 @@ export type ServerConfigDto = {
     userDeleteDelay: number;
 };
 export type ServerFeaturesDto = {
-    /** Whether AI interpretation search is enabled */
-    aiInterpretSearch: boolean;
-    /** Whether the backups feature is enabled */
-    backups: boolean;
     /** Whether config file is available */
     configFile: boolean;
     /** Whether duplicate detection is enabled */
@@ -3578,8 +3045,6 @@ export type ServerFeaturesDto = {
     sidecar: boolean;
     /** Whether smart search is enabled */
     smartSearch: boolean;
-    /** Whether video transcription search is enabled */
-    transcriptionSearch: boolean;
     /** Whether trash feature is enabled */
     trash: boolean;
 };
@@ -3592,8 +3057,6 @@ export type LicenseKeyDto = {
 export type ServerMediaTypesResponseDto = {
     /** Supported image MIME types */
     image: string[];
-    /** Supported PDF MIME types */
-    pdf: string[];
     /** Supported sidecar MIME types */
     sidecar: string[];
     /** Supported video MIME types */
@@ -3678,9 +3141,9 @@ export type ServerVersionHistoryResponseDto = {
 };
 export type SessionCreateDto = {
     /** Device OS */
-    deviceOS?: string;
+    deviceOS?: string | null;
     /** Device type */
-    deviceType?: string;
+    deviceType?: string | null;
     /** Session duration in seconds */
     duration?: number;
 };
@@ -3692,9 +3155,9 @@ export type SessionCreateResponseDto = {
     /** Is current session */
     current: boolean;
     /** Device OS */
-    deviceOS: string;
+    deviceOS: string | null;
     /** Device type */
-    deviceType: string;
+    deviceType: string | null;
     /** Expiration date */
     expiresAt?: string;
     /** Session ID */
@@ -3870,8 +3333,18 @@ export type TagBulkAssetsDto = {
     tagIds: string[];
 };
 export type TagBulkAssetsResponseDto = {
-    /** Number of assets tagged */
+    /** Number of assets tagged/untagged */
     count: number;
+};
+export type TagsForAssetsDto = {
+    /** Asset IDs to retrieve tags for */
+    assetIds: string[];
+};
+export type TagsForAssetsResponseDto = {
+    /** Asset IDs associated with the tag */
+    assetIds?: string[];
+    /** Tag ID */
+    tagId: string;
 };
 export type TagUpdateDto = {
     /** Tag color (hex) */
@@ -3880,8 +3353,6 @@ export type TagUpdateDto = {
     name?: string;
 };
 export type TimeBucketAssetResponseDto = {
-    /** Array of AI interpretation titles (most recent completed run per asset, null when the asset was never interpreted) */
-    aiInterpretationTitle?: (string | null)[];
     /** Array of city names extracted from EXIF GPS data */
     city?: (string | null)[];
     /** Array of country names extracted from EXIF GPS data */
@@ -3898,8 +3369,6 @@ export type TimeBucketAssetResponseDto = {
     isFavorite: boolean[];
     /** Array indicating whether each asset is an image (false for videos) */
     isImage: boolean[];
-    /** Array indicating whether each asset is a PDF document */
-    isPdf: boolean[];
     /** Array indicating whether each asset is in the trash */
     isTrashed: boolean[];
     /** Array of latitude coordinates extracted from EXIF GPS data */
@@ -3938,7 +3407,7 @@ export type UserUpdateMeDto = {
     /** User email */
     email?: string;
     /** User name */
-    name?: string;
+    name?: string | null;
 };
 export type OnboardingResponseDto = {
     /** Is user onboarded */
@@ -4069,7 +3538,6 @@ export type ReleaseEventV1 = {
     /** Release type */
     "type": ReleaseType | null;
 };
-export type RotationSuggestionApplyDto = RotationSuggestionDismissDto;
 export type SyncAckV1 = {};
 export type SyncAlbumDeleteV1 = {
     /** Album ID */
@@ -4128,6 +3596,25 @@ export type SyncAlbumV2 = {
     id: string;
     /** Is activity enabled */
     isActivityEnabled: boolean;
+    /** Album name */
+    name: string;
+    order: AssetOrder;
+    /** Thumbnail asset ID */
+    thumbnailAssetId: string | null;
+    /** Updated at */
+    updatedAt: string;
+};
+export type SyncAlbumV3 = {
+    /** Created at */
+    createdAt: string;
+    /** Album description */
+    description: string;
+    /** Album ID */
+    id: string;
+    /** Is activity enabled */
+    isActivityEnabled: boolean;
+    /** Is album pinned */
+    isPinned: boolean;
     /** Album name */
     name: string;
     order: AssetOrder;
@@ -4534,6 +4021,10 @@ export type SyncPartnerV1 = {
     /** Shared with ID */
     sharedWithId: string;
 };
+export type SyncPendingResetV1 = {
+    /** Sync request type to reset */
+    "type": SyncRequestType;
+};
 export type SyncPersonDeleteV1 = {
     /** Person ID */
     personId: string;
@@ -4609,6 +4100,43 @@ export type SyncUserV1 = {
     name: string;
     /** User profile changed at */
     profileChangedAt: string;
+};
+export type UploadAssetData = {
+    /** File creation date */
+    "file-created-at": string;
+    /** File modification date */
+    "file-modified-at": string;
+    /** iCloud identifier for assets from iOS devices */
+    "i-cloud-id"?: string;
+    /** Favorite status */
+    "is-favorite"?: boolean;
+    /** Live photo ID for assets from iOS devices */
+    "live-photo-video-id"?: string;
+    /** Original filename; non-ASCII names must be sent as a display string */
+    "original-file-name": string;
+    visibility?: AssetVisibility;
+};
+export type ValidationIssueDto = {
+    code: ValidationIssueCode;
+    /** Whether the value must equal the minimum/maximum (fixed length) */
+    exact?: boolean;
+    format?: ValidationFormat;
+    /** Whether the minimum or maximum is allowed itself */
+    inclusive?: boolean;
+    /** Maximum, for too_big */
+    maximum?: number;
+    /** English error message */
+    message: string;
+    /** Minimum, for too_small */
+    minimum?: number;
+    /** Path to the failed field, array indices as strings */
+    path: string[];
+};
+export type ValidationErrorResponseDto = {
+    /** Validation issues */
+    errors: ValidationIssueDto[];
+    /** Error message */
+    message: string;
 };
 /**
  * List all activities
@@ -4719,6 +4247,17 @@ export function getAdminConfigDefaults(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: AdminConfigDto;
     }>("/admin/config/defaults", {
+        ...opts
+    }));
+}
+/**
+ * Get the admin configuration fields
+ */
+export function getAdminConfigFields(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AdminConfigFieldDto[];
+    }>("/admin/config/fields", {
         ...opts
     }));
 }
@@ -4966,6 +4505,18 @@ export function previewNotificationTemplateAdmin({ name, templateDto }: {
     })));
 }
 /**
+ * Test Apprise connection
+ */
+export function sendTestAppriseAdmin({ adminConfigAppriseDto }: {
+    adminConfigAppriseDto: AdminConfigAppriseDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/admin/notifications/test-apprise", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: adminConfigAppriseDto
+    })));
+}
+/**
  * Send test email
  */
 export function sendTestEmailAdmin({ adminConfigSmtpDto }: {
@@ -4979,41 +4530,6 @@ export function sendTestEmailAdmin({ adminConfigSmtpDto }: {
         method: "POST",
         body: adminConfigSmtpDto
     })));
-}
-/**
- * Transcription coverage totals
- */
-export function getCoverageCounts(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: TranscriptionCoverageCounts;
-    }>("/admin/transcription/coverage", {
-        ...opts
-    }));
-}
-/**
- * Queue transcription reconciliation
- */
-export function queueReconciliation(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: TranscriptionReconcileResponse;
-    }>("/admin/transcription/reconcile", {
-        ...opts,
-        method: "POST"
-    }));
-}
-/**
- * Queue voice-isolation backfill
- */
-export function queueVoiceIsolation(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: TranscriptionVoiceIsolationResponse;
-    }>("/admin/transcription/voice-isolation", {
-        ...opts,
-        method: "POST"
-    }));
 }
 /**
  * Search users
@@ -5088,7 +4604,7 @@ export function updateUserAdmin({ id, userAdminUpdateDto }: {
         data: UserAdminResponseDto;
     }>(`/admin/users/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: userAdminUpdateDto
     })));
 }
@@ -5137,7 +4653,7 @@ export function updateUserPreferencesAdmin({ id, userPreferencesUpdateDto }: {
         data: UserPreferencesResponseDto;
     }>(`/admin/users/${encodeURIComponent(id)}/preferences`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: userPreferencesUpdateDto
     })));
 }
@@ -5330,6 +4846,19 @@ export function addAssetsToAlbum({ id, bulkIdsDto }: {
     })));
 }
 /**
+ * Retrieve album contributions
+ */
+export function getAlbumContributions({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AlbumContributionResponseDto[];
+    }>(`/albums/${encodeURIComponent(id)}/contributions`, {
+        ...opts
+    }));
+}
+/**
  * Retrieve album map markers
  */
 export function getAlbumMapMarkers({ id, key, slug }: {
@@ -5462,7 +4991,7 @@ export function updateApiKey({ id, apiKeyUpdateDto }: {
         data: ApiKeyResponseDto;
     }>(`/api-keys/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: apiKeyUpdateDto
     })));
 }
@@ -5553,6 +5082,18 @@ export function deleteAssets({ assetBulkDeleteDto }: {
     })));
 }
 /**
+ * Update assets
+ */
+export function updateAssets({ assetBulkUpdateDto }: {
+    assetBulkUpdateDto: AssetBulkUpdateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/assets", oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: assetBulkUpdateDto
+    })));
+}
+/**
  * Upload asset
  */
 export function uploadAsset({ key, slug, xImmichChecksum, assetMediaCreateDto }: {
@@ -5577,18 +5118,6 @@ export function uploadAsset({ key, slug, xImmichChecksum, assetMediaCreateDto }:
         headers: oazapfts.mergeHeaders(opts?.headers, {
             "x-immich-checksum": xImmichChecksum
         })
-    })));
-}
-/**
- * Update assets
- */
-export function updateAssets({ assetBulkUpdateDto }: {
-    assetBulkUpdateDto: AssetBulkUpdateDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/assets", oazapfts.json({
-        ...opts,
-        method: "PUT",
-        body: assetBulkUpdateDto
     })));
 }
 /**
@@ -5658,17 +5187,6 @@ export function updateBulkAssetMetadata({ assetMetadataBulkUpsertDto }: {
     })));
 }
 /**
- * List pending rotation suggestions
- */
-export function listRotationSuggestions(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RotationSuggestionListResponseDto;
-    }>("/assets/rotation-suggestions", {
-        ...opts
-    }));
-}
-/**
  * Get asset statistics
  */
 export function getAssetStatistics({ isFavorite, isTrashed, visibility }: {
@@ -5717,68 +5235,9 @@ export function updateAsset({ id, updateAssetDto }: {
         data: AssetResponseDto;
     }>(`/assets/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: updateAssetDto
     })));
-}
-/**
- * Remove AI-inferred location
- */
-export function removeAiGeolocation({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/remove`, {
-        ...opts,
-        method: "POST"
-    }));
-}
-/**
- * Review a Geo-guess candidate
- */
-export function reviewGeoGuess({ id, reviewGeoGuessDto }: {
-    id: string;
-    reviewGeoGuessDto: ReviewGeoGuessDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/ai-geolocation/review`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: reviewGeoGuessDto
-    })));
-}
-/**
- * Download asset with face labels
- */
-export function downloadAssetAnnotated({ id, layers }: {
-    id: string;
-    layers?: "faces" | "faces"[];
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchBlob<{
-        status: 200;
-        data: Blob;
-    }>(`/assets/${encodeURIComponent(id)}/annotated-original${QS.query(QS.explode({
-        layers
-    }))}`, {
-        ...opts
-    }));
-}
-/**
- * Retrieve audio/video stream metadata
- */
-export function getAssetAvMetadata({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AvMetadataResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/av-metadata`, {
-        ...opts
-    }));
 }
 /**
  * Remove edits from an existing asset
@@ -5909,51 +5368,6 @@ export function downloadAsset({ edited, id, key, slug }: {
     }));
 }
 /**
- * Get rotation suggestion
- */
-export function getRotationSuggestion({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RotationSuggestionResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/rotation-suggestion`, {
-        ...opts
-    }));
-}
-/**
- * Apply rotation suggestion
- */
-export function applyRotationSuggestion({ id, rotationSuggestionDismissDto }: {
-    id: string;
-    rotationSuggestionDismissDto: RotationSuggestionDismissDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RotationSuggestionResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/rotation-suggestion/apply`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: rotationSuggestionDismissDto
-    })));
-}
-/**
- * Dismiss rotation suggestion
- */
-export function dismissRotationSuggestion({ id, rotationSuggestionDismissDto }: {
-    id: string;
-    rotationSuggestionDismissDto: RotationSuggestionDismissDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RotationSuggestionResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/rotation-suggestion/dismiss`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: rotationSuggestionDismissDto
-    })));
-}
-/**
  * View asset thumbnail
  */
 export function viewAsset({ edited, id, key, size, slug }: {
@@ -5972,51 +5386,6 @@ export function viewAsset({ edited, id, key, size, slug }: {
         size,
         slug
     }))}`, {
-        ...opts
-    }));
-}
-/**
- * Retrieve video speech transcript
- */
-export function getAssetTranscript({ id, key, slug }: {
-    id: string;
-    key?: string;
-    slug?: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: VideoTranscriptResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/transcript${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
-        ...opts
-    }));
-}
-/**
- * List faces discovered in a video
- */
-export function getVideoFaces({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: VideoFacesResponseDto;
-    }>(`/assets/${encodeURIComponent(id)}/video-faces`, {
-        ...opts
-    }));
-}
-/**
- * Face crop from its representative frame
- */
-export function getFaceThumbnail({ faceId, id }: {
-    faceId: string;
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchBlob<{
-        status: 200;
-        data: Blob;
-    }>(`/assets/${encodeURIComponent(id)}/video-faces/${encodeURIComponent(faceId)}/thumbnail`, {
         ...opts
     }));
 }
@@ -6150,6 +5519,36 @@ export function changePassword({ changePasswordDto }: {
         ...opts,
         method: "POST",
         body: changePasswordDto
+    })));
+}
+/**
+ * Create app login code
+ */
+export function createAuthCode({ authCodeCreateDto }: {
+    authCodeCreateDto: AuthCodeCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AuthCodeResponseDto;
+    }>("/auth/code", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: authCodeCreateDto
+    })));
+}
+/**
+ * Exchange app login code
+ */
+export function exchangeAuthCode({ authCodeExchangeDto }: {
+    authCodeExchangeDto: AuthCodeExchangeDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: LoginResponseDto;
+    }>("/auth/exchange", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: authCodeExchangeDto
     })));
 }
 /**
@@ -6379,115 +5778,6 @@ export function getUserConfigDefaults(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
- * List PDF documents
- */
-export function getDocuments({ page, size, status }: {
-    page?: number;
-    size?: number;
-    status?: "pending" | "processing" | "ready" | "failed";
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object;
-    }>(`/documents${QS.query(QS.explode({
-        page,
-        size,
-        status
-    }))}`, {
-        ...opts
-    }));
-}
-/**
- * Search PDF documents
- */
-export function searchDocuments({ page, query, size, status }: {
-    page?: number;
-    query: string;
-    size?: number;
-    status?: "pending" | "processing" | "ready" | "failed";
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object;
-    }>(`/documents/search${QS.query(QS.explode({
-        page,
-        query,
-        size,
-        status
-    }))}`, {
-        ...opts
-    }));
-}
-/**
- * Get PDF document metadata
- */
-export function getDocument({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object;
-    }>(`/documents/${encodeURIComponent(id)}`, {
-        ...opts
-    }));
-}
-/**
- * Get PDF pages
- */
-export function getPages({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object[];
-    }>(`/documents/${encodeURIComponent(id)}/pages`, {
-        ...opts
-    }));
-}
-/**
- * Get PDF page
- */
-export function getPage({ id, pageNumber }: {
-    id: string;
-    pageNumber: number;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object;
-    }>(`/documents/${encodeURIComponent(id)}/pages/${encodeURIComponent(pageNumber)}`, {
-        ...opts
-    }));
-}
-/**
- * Reprocess a PDF document
- */
-export function reprocessDocument({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/documents/${encodeURIComponent(id)}/reprocess`, {
-        ...opts,
-        method: "POST"
-    }));
-}
-/**
- * Search inside a PDF document
- */
-export function searchInDocument({ id, query, size }: {
-    id: string;
-    query: string;
-    size?: number;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: object[];
-    }>(`/documents/${encodeURIComponent(id)}/search${QS.query(QS.explode({
-        query,
-        size
-    }))}`, {
-        ...opts
-    }));
-}
-/**
  * Download asset archive
  */
 export function downloadArchive({ key, slug, downloadArchiveDto }: {
@@ -6575,35 +5865,6 @@ export function deleteDuplicate({ id }: {
         ...opts,
         method: "DELETE"
     }));
-}
-/**
- * Report external OCR failure
- */
-export function reportFailure({ id, externalOcrFailureDto }: {
-    id: string;
-    externalOcrFailureDto: ExternalOcrFailureDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/external-ocr/assets/${encodeURIComponent(id)}/failure`, oazapfts.json({
-        ...opts,
-        method: "PUT",
-        body: externalOcrFailureDto
-    })));
-}
-/**
- * Write external OCR result
- */
-export function writeResult({ id, externalOcrResultDto }: {
-    id: string;
-    externalOcrResultDto: ExternalOcrResultDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ExternalOcrWriteResponseDto;
-    }>(`/external-ocr/assets/${encodeURIComponent(id)}/result`, oazapfts.json({
-        ...opts,
-        method: "PUT",
-        body: externalOcrResultDto
-    })));
 }
 /**
  * Retrieve faces for asset
@@ -6762,7 +6023,7 @@ export function updateLibrary({ id, updateLibraryDto }: {
         data: LibraryResponseDto;
     }>(`/libraries/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: updateLibraryDto
     })));
 }
@@ -6961,7 +6222,7 @@ export function updateMemory({ id, memoryUpdateDto }: {
         data: MemoryResponseDto;
     }>(`/memories/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: memoryUpdateDto
     })));
 }
@@ -7041,6 +6302,17 @@ export function updateNotifications({ notificationUpdateAllDto }: {
         method: "PUT",
         body: notificationUpdateAllDto
     })));
+}
+/**
+ * Retrieve Apprise tags
+ */
+export function getAppriseTags(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AppriseTagsResponseDto;
+    }>("/notifications/apprise/tags", {
+        ...opts
+    }));
 }
 /**
  * Delete a notification
@@ -7198,20 +6470,6 @@ export function removePartner({ id }: {
     return oazapfts.ok(oazapfts.fetchText(`/partners/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
-    }));
-}
-/**
- * Create a partner
- */
-export function createPartnerDeprecated({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: PartnerResponseDto;
-    }>(`/partners/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "POST"
     }));
 }
 /**
@@ -7430,23 +6688,6 @@ export function mergePeople({ mergePersonDto }: {
     })));
 }
 /**
- * Get recently matched faces
- */
-export function getRecentlyMatched({ limit, offset }: {
-    limit?: number;
-    offset?: number;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RecentlyMatchedResponseDto;
-    }>(`/people/recently-matched${QS.query(QS.explode({
-        limit,
-        offset
-    }))}`, {
-        ...opts
-    }));
-}
-/**
  * Remove users from people
  */
 export function removeUsersFromPeople({ personUsersDeleteDto }: {
@@ -7531,29 +6772,9 @@ export function updatePerson({ id, personUpdateDto }: {
         data: PersonResponseDto;
     }>(`/people/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: personUpdateDto
     })));
-}
-/**
- * Get person assets
- */
-export function getPersonAssets({ id, limit, order, page }: {
-    id: string;
-    limit?: number;
-    order?: "asc" | "desc";
-    page?: number;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PersonAssetsResponseDto;
-    }>(`/people/${encodeURIComponent(id)}/assets${QS.query(QS.explode({
-        limit,
-        order,
-        page
-    }))}`, {
-        ...opts
-    }));
 }
 /**
  * Merge people
@@ -7612,187 +6833,6 @@ export function getPersonThumbnail({ id }: {
     }>(`/people/${encodeURIComponent(id)}/thumbnail`, {
         ...opts
     }));
-}
-/**
- * List place profiles
- */
-export function getPlaceProfiles(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto[];
-    }>("/place-profiles", {
-        ...opts
-    }));
-}
-/**
- * Create a place profile
- */
-export function createPlaceProfile({ placeProfileCreateDto }: {
-    placeProfileCreateDto: PlaceProfileCreateDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: PlaceProfileResponseDto;
-    }>("/place-profiles", oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: placeProfileCreateDto
-    })));
-}
-/**
- * Delete a place profile
- */
-export function deletePlaceProfile({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
-}
-/**
- * Get a place profile
- */
-export function getPlaceProfile({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}`, {
-        ...opts
-    }));
-}
-/**
- * Update a place profile
- */
-export function updatePlaceProfile({ id, placeProfileUpdateDto }: {
-    id: string;
-    placeProfileUpdateDto: PlaceProfileUpdateDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}`, oazapfts.json({
-        ...opts,
-        method: "PUT",
-        body: placeProfileUpdateDto
-    })));
-}
-/**
- * Apply the place pin to matched photos
- */
-export function applyPlaceProfileLocation({ id, placeProfileAssetIdsDto }: {
-    id: string;
-    placeProfileAssetIdsDto: PlaceProfileAssetIdsDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceApplyLocationResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}/apply-location`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: placeProfileAssetIdsDto
-    })));
-}
-/**
- * List exemplar photos
- */
-export function getPlaceProfileAssets({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto[];
-    }>(`/place-profiles/${encodeURIComponent(id)}/assets`, {
-        ...opts
-    }));
-}
-/**
- * Add exemplar photos
- */
-export function addPlaceProfileAssets({ id, placeProfileAssetsAddDto }: {
-    id: string;
-    placeProfileAssetsAddDto: PlaceProfileAssetsAddDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}/assets`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: placeProfileAssetsAddDto
-    })));
-}
-/**
- * Remove an exemplar photo
- */
-export function removePlaceProfileAsset({ assetId, id }: {
-    assetId: string;
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
-}
-/**
- * Dismiss matched photos
- */
-export function dismissPlaceProfileAssets({ id, placeDismissDto }: {
-    id: string;
-    placeDismissDto: PlaceDismissDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}/dismiss`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: placeDismissDto
-    })));
-}
-/**
- * Un-dismiss a photo
- */
-export function undismissPlaceProfileAsset({ assetId, id }: {
-    assetId: string;
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/place-profiles/${encodeURIComponent(id)}/dismissals/${encodeURIComponent(assetId)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
-}
-/**
- * Regenerate the place descriptor
- */
-export function regeneratePlaceProfile({ id }: {
-    id: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceProfileResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}/regenerate`, {
-        ...opts,
-        method: "POST"
-    }));
-}
-/**
- * Search photos of this place
- */
-export function searchPlaceProfile({ id, placeSearchDto }: {
-    id: string;
-    placeSearchDto: PlaceSearchDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: PlaceSearchResponseDto;
-    }>(`/place-profiles/${encodeURIComponent(id)}/search`, oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: placeSearchDto
-    })));
 }
 /**
  * List all plugins
@@ -7966,32 +7006,6 @@ export function getQueueJobs({ name, status }: {
     }));
 }
 /**
- * AI interpretation search
- */
-export function searchAiInterpret({ aiInterpretSearchDto }: {
-    aiInterpretSearchDto: AiInterpretSearchDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AiInterpretSearchResponseDto;
-    }>("/search/ai-interpret", oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: aiInterpretSearchDto
-    })));
-}
-/**
- * Retrieve assets by camera make
- */
-export function getAssetsByCameraMake(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: AssetResponseDto[];
-    }>("/search/cameras", {
-        ...opts
-    }));
-}
-/**
  * Retrieve assets by city
  */
 export function getAssetsByCity(opts?: Oazapfts.RequestOpts) {
@@ -8014,30 +7028,14 @@ export function getExploreData(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
- * Retrieve camera models for explore
- */
-export function getExploreCameras({ make }: {
-    make: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: SearchExploreResponseDto[];
-    }>(`/search/explore/cameras${QS.query(QS.explode({
-        make
-    }))}`, {
-        ...opts
-    }));
-}
-/**
  * Search large assets
  */
-export function searchLargeAssets({ albumIds, city, country, createdAfter, createdBefore, hasAiInterpretation, isEncoded, isFavorite, isMotion, isNotInAlbum, isOffline, lensModel, libraryId, make, minFileSize, model, ocr, personIds, rating, size, state, tagIds, takenAfter, takenBefore, trashedAfter, trashedBefore, $type, updatedAfter, updatedBefore, visibility, withDeleted, withExif }: {
+export function searchLargeAssets({ albumIds, city, country, createdAfter, createdBefore, isEncoded, isFavorite, isMotion, isNotInAlbum, isOffline, lensModel, libraryId, make, minFileSize, model, ocr, personIds, rating, size, state, tagIds, takenAfter, takenBefore, trashedAfter, trashedBefore, $type, updatedAfter, updatedBefore, visibility, withDeleted, withExif }: {
     albumIds?: string[];
     city?: string | null;
     country?: string | null;
     createdAfter?: string;
     createdBefore?: string;
-    hasAiInterpretation?: boolean;
     isEncoded?: boolean;
     isFavorite?: boolean;
     isMotion?: boolean;
@@ -8074,7 +7072,6 @@ export function searchLargeAssets({ albumIds, city, country, createdAfter, creat
         country,
         createdAfter,
         createdBefore,
-        hasAiInterpretation,
         isEncoded,
         isFavorite,
         isMotion,
@@ -8229,50 +7226,6 @@ export function getSearchSuggestions({ country, includeNull, lensModel, make, mo
     }))}`, {
         ...opts
     }));
-}
-/**
- * Transcription search
- */
-export function searchTranscription({ transcriptionSearchDto }: {
-    transcriptionSearchDto: TranscriptionSearchDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: TranscriptionSearchResponseDto;
-    }>("/search/transcription", oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: transcriptionSearchDto
-    })));
-}
-/**
- * Matching frame for a Transcription result
- */
-export function getMatchFrame({ assetId, passageId }: {
-    assetId: string;
-    passageId: string;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchBlob<{
-        status: 200;
-        data: Blob;
-    }>(`/search/transcription/frame/${encodeURIComponent(assetId)}/${encodeURIComponent(passageId)}`, {
-        ...opts
-    }));
-}
-/**
- * Transcription additional moments
- */
-export function searchMoments({ transcriptionMomentsDto }: {
-    transcriptionMomentsDto: TranscriptionMomentsDto;
-}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: TranscriptionMomentsResponseDto;
-    }>("/search/transcription/moments", oazapfts.json({
-        ...opts,
-        method: "POST",
-        body: transcriptionMomentsDto
-    })));
 }
 /**
  * Get server information
@@ -8490,7 +7443,7 @@ export function updateSession({ id, sessionUpdateDto }: {
         data: SessionResponseDto;
     }>(`/sessions/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: sessionUpdateDto
     })));
 }
@@ -8724,7 +7677,7 @@ export function updateStack({ id, stackUpdateDto }: {
         data: StackResponseDto;
     }>(`/stacks/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: stackUpdateDto
     })));
 }
@@ -8922,6 +7875,21 @@ export function upsertTags({ tagUpsertDto }: {
     })));
 }
 /**
+ * Untag assets
+ */
+export function bulkUntagAssets({ tagBulkAssetsDto }: {
+    tagBulkAssetsDto: TagBulkAssetsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TagBulkAssetsResponseDto;
+    }>("/tags/assets", oazapfts.json({
+        ...opts,
+        method: "DELETE",
+        body: tagBulkAssetsDto
+    })));
+}
+/**
  * Tag assets
  */
 export function bulkTagAssets({ tagBulkAssetsDto }: {
@@ -8934,6 +7902,21 @@ export function bulkTagAssets({ tagBulkAssetsDto }: {
         ...opts,
         method: "PUT",
         body: tagBulkAssetsDto
+    })));
+}
+/**
+ * Retrieve tags for assets
+ */
+export function queryTagsForAssets({ tagsForAssetsDto }: {
+    tagsForAssetsDto: TagsForAssetsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TagsForAssetsResponseDto[];
+    }>("/tags/assets/search", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: tagsForAssetsDto
     })));
 }
 /**
@@ -8972,7 +7955,7 @@ export function updateTag({ id, tagUpdateDto }: {
         data: TagResponseDto;
     }>(`/tags/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: tagUpdateDto
     })));
 }
@@ -9011,9 +7994,10 @@ export function tagAssets({ id, bulkIdsDto }: {
 /**
  * Get time bucket
  */
-export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, timeBucket, userId, visibility, withCoordinates, withPartners, withStacked }: {
+export function getTimeBucket({ albumId, bbox, hasCoordinates, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, timeBucket, userId, visibility, withCoordinates, withPartners, withStacked }: {
     albumId?: string;
     bbox?: string;
+    hasCoordinates?: boolean;
     isFavorite?: boolean;
     isTrashed?: boolean;
     key?: string;
@@ -9035,6 +8019,7 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
     }>(`/timeline/bucket${QS.query(QS.explode({
         albumId,
         bbox,
+        hasCoordinates,
         isFavorite,
         isTrashed,
         key,
@@ -9056,9 +8041,10 @@ export function getTimeBucket({ albumId, bbox, isFavorite, isTrashed, key, order
 /**
  * Get time buckets
  */
-export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, userId, visibility, withCoordinates, withPartners, withStacked }: {
+export function getTimeBuckets({ albumId, bbox, hasCoordinates, isFavorite, isTrashed, key, order, orderBy, personId, slug, tagId, userId, visibility, withCoordinates, withPartners, withStacked }: {
     albumId?: string;
     bbox?: string;
+    hasCoordinates?: boolean;
     isFavorite?: boolean;
     isTrashed?: boolean;
     key?: string;
@@ -9079,6 +8065,7 @@ export function getTimeBuckets({ albumId, bbox, isFavorite, isTrashed, key, orde
     }>(`/timeline/buckets${QS.query(QS.explode({
         albumId,
         bbox,
+        hasCoordinates,
         isFavorite,
         isTrashed,
         key,
@@ -9136,6 +8123,133 @@ export function restoreAssets({ bulkIdsDto }: {
     })));
 }
 /**
+ * Get upload options
+ */
+export function getUploadOptions(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/uploads", {
+        ...opts,
+        method: "OPTIONS"
+    }));
+}
+/**
+ * Start an upload
+ */
+export function startUpload({ key, reprDigest, slug, uploadComplete, uploadDraftInteropVersion, uploadLength, xImmichAssetData, body }: {
+    key?: string;
+    reprDigest: string;
+    slug?: string;
+    uploadComplete?: "?0" | "?1";
+    uploadDraftInteropVersion?: number;
+    uploadLength?: number;
+    xImmichAssetData: string;
+    body?: Blob;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 104;
+    } | {
+        status: 200;
+        data: AssetMediaResponseDto;
+    } | {
+        status: 201;
+    }>(`/uploads${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "POST",
+        body,
+        headers: oazapfts.mergeHeaders(opts?.headers, {
+            "repr-digest": reprDigest,
+            "upload-complete": uploadComplete,
+            "upload-draft-interop-version": uploadDraftInteropVersion,
+            "upload-length": uploadLength,
+            "x-immich-asset-data": xImmichAssetData
+        })
+    }));
+}
+/**
+ * Cancel an upload
+ */
+export function cancelUpload({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/uploads/${encodeURIComponent(id)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Get upload status
+ */
+export function getUploadStatus({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/uploads/${encodeURIComponent(id)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Resume an upload
+ */
+export function resumeUpload({ id, key, slug, uploadComplete, uploadLength, uploadOffset, body }: {
+    id: string;
+    key?: string;
+    slug?: string;
+    uploadComplete: "?0" | "?1";
+    uploadLength?: number;
+    uploadOffset: number;
+    body?: Blob;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetMediaResponseDto;
+    } | {
+        status: 204;
+    } | {
+        status: 409;
+    }>(`/uploads/${encodeURIComponent(id)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "PATCH",
+        body,
+        headers: oazapfts.mergeHeaders(opts?.headers, {
+            "upload-complete": uploadComplete,
+            "upload-length": uploadLength,
+            "upload-offset": uploadOffset
+        })
+    }));
+}
+/**
+ * Upload a sidecar
+ */
+export function uploadSidecar({ id, key, slug, body }: {
+    id: string;
+    key?: string;
+    slug?: string;
+    body: Blob;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/uploads/${encodeURIComponent(id)}/sidecar${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "PUT",
+        body
+    }));
+}
+/**
  * Get all users
  */
 export function searchUsers(opts?: Oazapfts.RequestOpts) {
@@ -9168,7 +8282,7 @@ export function updateMyUser({ userUpdateMeDto }: {
         data: UserAdminResponseDto;
     }>("/users/me", oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: userUpdateMeDto
     })));
 }
@@ -9283,7 +8397,7 @@ export function updateMyPreferences({ userPreferencesUpdateDto }: {
         data: UserPreferencesResponseDto;
     }>("/users/me/preferences", oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: userPreferencesUpdateDto
     })));
 }
@@ -9450,7 +8564,7 @@ export function updateWorkflow({ id, workflowUpdateDto }: {
         data: WorkflowResponseDto;
     }>(`/workflows/${encodeURIComponent(id)}`, oazapfts.json({
         ...opts,
-        method: "PUT",
+        method: "PATCH",
         body: workflowUpdateDto
     })));
 }
@@ -9587,6 +8701,12 @@ export enum ReleaseChannel {
 export enum OAuthTokenEndpointAuthMethod {
     ClientSecretPost = "client_secret_post",
     ClientSecretBasic = "client_secret_basic"
+}
+export enum ConfigSource {
+    Default = "default",
+    Database = "database",
+    File = "file",
+    Env = "env"
 }
 export enum IntegrityReport {
     UntrackedFile = "untracked_file",
@@ -9859,24 +8979,10 @@ export enum AssetRejectReason {
     UnsupportedFormat = "unsupported-format"
 }
 export enum AssetJobName {
-    ScanVideoFaces = "scan-video-faces",
     RefreshFaces = "refresh-faces",
     RefreshMetadata = "refresh-metadata",
     RegenerateThumbnail = "regenerate-thumbnail",
-    InterpretImage = "interpret-image",
-    InterpretImagePublic = "interpret-image-public",
-    GeoGuess = "geo-guess",
-    CaptionVideo = "caption-video",
     TranscodeVideo = "transcode-video"
-}
-export enum Status {
-    Pending = "pending",
-    Applied = "applied",
-    Dismissed = "dismissed"
-}
-export enum Tier {
-    Fast = "fast",
-    Balanced = "balanced"
 }
 export enum PersonUserRole {
     Read = "read",
@@ -9889,10 +8995,6 @@ export enum AssetTypeEnum {
     Audio = "AUDIO",
     Other = "OTHER"
 }
-export enum Action {
-    Accept = "accept",
-    Reject = "reject"
-}
 export enum AssetEditAction {
     Crop = "crop",
     Rotate = "rotate",
@@ -9903,20 +9005,9 @@ export enum MirrorAxis {
     Vertical = "vertical"
 }
 export enum AssetMediaSize {
-    Original = "original",
     Fullsize = "fullsize",
     Preview = "preview",
     Thumbnail = "thumbnail"
-}
-export enum Outcome {
-    Saturated = "saturated",
-    BudgetExhausted = "budget_exhausted",
-    Deadline = "deadline",
-    DecodeFailed = "decode_failed"
-}
-export enum Mode {
-    Replace = "replace",
-    Merge = "merge"
 }
 export enum SourceType {
     MachineLearning = "machine-learning",
@@ -9925,7 +9016,6 @@ export enum SourceType {
 }
 export enum ManualJobName {
     PersonCleanup = "person-cleanup",
-    FaceRecheck = "face-recheck",
     TagCleanup = "tag-cleanup",
     UserCleanup = "user-cleanup",
     MemoryCleanup = "memory-cleanup",
@@ -9958,20 +9048,9 @@ export enum QueueName {
     Notifications = "notifications",
     BackupDatabase = "backupDatabase",
     Ocr = "ocr",
-    PdfProcessing = "pdfProcessing",
     Workflow = "workflow",
     IntegrityCheck = "integrityCheck",
-    Editor = "editor",
-    ImageInterpretation = "imageInterpretation",
-    ImageInterpretationPublic = "imageInterpretationPublic",
-    OrientationSuggestion = "orientationSuggestion",
-    AiInterpretSearch = "aiInterpretSearch",
-    VideoFaceScan = "videoFaceScan",
-    VideoCaptioning = "videoCaptioning",
-    VideoTranscription = "videoTranscription",
-    TranscriptIndexSync = "transcriptIndexSync",
-    AiGeolocation = "aiGeolocation",
-    PlaceProfile = "placeProfile"
+    Editor = "editor"
 }
 export enum QueueCommand {
     Start = "start",
@@ -10000,17 +9079,6 @@ export enum SharingDirection {
 export enum PeopleUsersUpsertType {
     Everyone = "everyone"
 }
-export enum DescriptorStatus {
-    None = "none",
-    Pending = "pending",
-    Ready = "ready",
-    Failed = "failed"
-}
-export enum PlaceSearchBranch {
-    Centroid = "centroid",
-    Descriptor = "descriptor",
-    Interpret = "interpret"
-}
 export enum WorkflowType {
     AssetV1 = "AssetV1"
 }
@@ -10030,11 +9098,8 @@ export enum QueueJobStatus {
 export enum JobName {
     AssetDelete = "AssetDelete",
     AssetDeleteCheck = "AssetDeleteCheck",
-    AssetVideoFaceScan = "AssetVideoFaceScan",
     AssetDetectFacesQueueAll = "AssetDetectFacesQueueAll",
     AssetDetectFaces = "AssetDetectFaces",
-    FaceRecheckQueueAll = "FaceRecheckQueueAll",
-    FaceRecheck = "FaceRecheck",
     AssetDetectDuplicatesQueueAll = "AssetDetectDuplicatesQueueAll",
     AssetDetectDuplicates = "AssetDetectDuplicates",
     AssetEditThumbnailGeneration = "AssetEditThumbnailGeneration",
@@ -10046,36 +9111,18 @@ export enum JobName {
     AssetFileMigration = "AssetFileMigration",
     AssetGenerateThumbnailsQueueAll = "AssetGenerateThumbnailsQueueAll",
     AssetGenerateThumbnails = "AssetGenerateThumbnails",
-    AssetInterpretImage = "AssetInterpretImage",
-    AssetInterpretImagePublic = "AssetInterpretImagePublic",
-    AssetInterpretationReconcile = "AssetInterpretationReconcile",
-    AssetGeolocate = "AssetGeolocate",
-    AssetGeoGuess = "AssetGeoGuess",
-    AssetGeolocationQueueAll = "AssetGeolocationQueueAll",
-    PlacePatternGenerate = "PlacePatternGenerate",
-    AssetOrientationSuggestion = "AssetOrientationSuggestion",
-    AssetOrientationSuggestionQueueAll = "AssetOrientationSuggestionQueueAll",
-    AiInterpretSearchSync = "AiInterpretSearchSync",
-    AiInterpretSearchReconcile = "AiInterpretSearchReconcile",
-    AssetCaptionVideo = "AssetCaptionVideo",
-    AssetTranscribeVideo = "AssetTranscribeVideo",
-    TranscriptionReconcile = "TranscriptionReconcile",
-    VoiceIsolationBackfill = "VoiceIsolationBackfill",
-    TranscriptIndexSync = "TranscriptIndexSync",
-    TranscriptIndexReconcile = "TranscriptIndexReconcile",
+    AssetUploadCleanup = "AssetUploadCleanup",
+    AssetUploadCleanupQueueAll = "AssetUploadCleanupQueueAll",
     AuditTableCleanup = "AuditTableCleanup",
     AuthChallengeCleanup = "AuthChallengeCleanup",
     DatabaseBackup = "DatabaseBackup",
     FacialRecognitionQueueAll = "FacialRecognitionQueueAll",
     FacialRecognition = "FacialRecognition",
-    VideoFaceRematch = "VideoFaceRematch",
     FileDelete = "FileDelete",
     FileMigrationQueueAll = "FileMigrationQueueAll",
     LibraryDeleteCheck = "LibraryDeleteCheck",
     LibraryDelete = "LibraryDelete",
-    LibraryRemoveAsset = "LibraryRemoveAsset",
-    LibraryScanAssetsQueueAll = "LibraryScanAssetsQueueAll",
-    LibrarySyncAssets = "LibrarySyncAssets",
+    LibraryOfflineAssets = "LibraryOfflineAssets",
     LibrarySyncFilesQueueAll = "LibrarySyncFilesQueueAll",
     LibrarySyncFiles = "LibrarySyncFiles",
     LibraryScanQueueAll = "LibraryScanQueueAll",
@@ -10094,7 +9141,7 @@ export enum JobName {
     PersonGenerateThumbnail = "PersonGenerateThumbnail",
     SessionCleanup = "SessionCleanup",
     SendMail = "SendMail",
-    SendAiInterpretationDiscordAlert = "SendAiInterpretationDiscordAlert",
+    SendApprise = "SendApprise",
     SidecarQueueAll = "SidecarQueueAll",
     SidecarCheck = "SidecarCheck",
     SidecarWrite = "SidecarWrite",
@@ -10106,8 +9153,6 @@ export enum JobName {
     VersionCheck = "VersionCheck",
     OcrQueueAll = "OcrQueueAll",
     Ocr = "Ocr",
-    PdfProcessQueueAll = "PdfProcessQueueAll",
-    PdfProcess = "PdfProcess",
     WorkflowAssetTrigger = "WorkflowAssetTrigger",
     IntegrityUntrackedFilesQueueAll = "IntegrityUntrackedFilesQueueAll",
     IntegrityUntrackedFiles = "IntegrityUntrackedFiles",
@@ -10119,11 +9164,6 @@ export enum JobName {
     IntegrityChecksumFilesRefresh = "IntegrityChecksumFilesRefresh",
     IntegrityDeleteReportType = "IntegrityDeleteReportType",
     IntegrityDeleteReports = "IntegrityDeleteReports"
-}
-export enum Branch {
-    Dense = "dense",
-    Lexical = "lexical",
-    Exact = "exact"
 }
 export enum SearchOrderField {
     FileCreatedAt = "fileCreatedAt",
@@ -10138,12 +9178,6 @@ export enum SearchSuggestionType {
     CameraMake = "camera-make",
     CameraModel = "camera-model",
     CameraLensModel = "camera-lens-model"
-}
-export enum Tier2 {
-    ExactPhrase = "exact-phrase",
-    ExactAll = "exact-all",
-    Fuzzy = "fuzzy",
-    Partial = "partial"
 }
 export enum SharedLinkType {
     Album = "ALBUM",
@@ -10183,6 +9217,7 @@ export enum SyncEntityType {
     PartnerStackV1 = "PartnerStackV1",
     AlbumV1 = "AlbumV1",
     AlbumV2 = "AlbumV2",
+    AlbumV3 = "AlbumV3",
     AlbumDeleteV1 = "AlbumDeleteV1",
     AlbumUserV1 = "AlbumUserV1",
     AlbumUserBackfillV1 = "AlbumUserBackfillV1",
@@ -10217,17 +9252,16 @@ export enum SyncEntityType {
     UserMetadataDeleteV1 = "UserMetadataDeleteV1",
     SyncAckV1 = "SyncAckV1",
     SyncResetV1 = "SyncResetV1",
-    SyncCompleteV1 = "SyncCompleteV1"
+    SyncCompleteV1 = "SyncCompleteV1",
+    SyncPendingResetV1 = "SyncPendingResetV1"
 }
 export enum SyncRequestType {
-    AlbumsV1 = "AlbumsV1",
     AlbumsV2 = "AlbumsV2",
+    AlbumsV3 = "AlbumsV3",
     AlbumUsersV1 = "AlbumUsersV1",
     AlbumToAssetsV1 = "AlbumToAssetsV1",
-    AlbumAssetsV1 = "AlbumAssetsV1",
     AlbumAssetsV2 = "AlbumAssetsV2",
     AlbumAssetExifsV1 = "AlbumAssetExifsV1",
-    AssetsV1 = "AssetsV1",
     AssetsV2 = "AssetsV2",
     AssetExifsV1 = "AssetExifsV1",
     AssetEditsV1 = "AssetEditsV1",
@@ -10240,17 +9274,16 @@ export enum SyncRequestType {
     MemoryToAssetsV1 = "MemoryToAssetsV1",
     MemoryToAssetsV2 = "MemoryToAssetsV2",
     PartnersV1 = "PartnersV1",
-    PartnerAssetsV1 = "PartnerAssetsV1",
     PartnerAssetsV2 = "PartnerAssetsV2",
     PartnerAssetExifsV1 = "PartnerAssetExifsV1",
     PartnerStacksV1 = "PartnerStacksV1",
     StacksV1 = "StacksV1",
     UsersV1 = "UsersV1",
     PeopleV1 = "PeopleV1",
-    AssetFacesV1 = "AssetFacesV1",
     AssetFacesV2 = "AssetFacesV2",
     AssetFacesV3 = "AssetFacesV3",
-    UserMetadataV1 = "UserMetadataV1"
+    UserMetadataV1 = "UserMetadataV1",
+    PendingResetV1 = "PendingResetV1"
 }
 export enum AssetOrderBy {
     TakenAt = "takenAt",
@@ -10275,10 +9308,34 @@ export enum ReleaseType {
 }
 export enum ServerFeatureLevel {
     FeatureLevel = 1,
-    Passkeys = 2
+    Passkeys = 2,
+    SyncPendingReset = 3,
+    AlbumPinning = 4,
+    ResumableUploads = 5
 }
 export enum UserMetadataKey {
     Preferences = "preferences",
     License = "license",
     Onboarding = "onboarding"
+}
+export enum ValidationIssueCode {
+    InvalidType = "invalid_type",
+    InvalidValue = "invalid_value",
+    InvalidUnion = "invalid_union",
+    InvalidElement = "invalid_element",
+    InvalidKey = "invalid_key",
+    InvalidFormat = "invalid_format",
+    TooSmall = "too_small",
+    TooBig = "too_big",
+    NotMultipleOf = "not_multiple_of",
+    UnrecognizedKeys = "unrecognized_keys",
+    Custom = "custom"
+}
+export enum ValidationFormat {
+    Email = "email",
+    Url = "url",
+    Uuid = "uuid",
+    Date = "date",
+    Datetime = "datetime",
+    Regex = "regex"
 }

@@ -2,10 +2,11 @@ import { createZodDto } from '@immich/nestjs-standard-schema/zod';
 import sanitize from 'sanitize-filename';
 import z from 'zod';
 import { AuthApiKey, AuthSession, AuthSharedLink, AuthUser, UserAdmin } from 'src/database.js';
+import { HistoryBuilder } from 'src/decorators.js';
 import { ImmichCookie, UserMetadataKey } from 'src/enum.js';
 import type { UserMetadataItem } from 'src/types.js';
 import { HumanReadableSize } from 'src/utils/bytes.js';
-import { toEmail } from 'src/validation.js';
+import { nullAsEmptyString, toEmail } from 'src/validation.js';
 
 export type CookieResponse = {
   isSecure: boolean;
@@ -87,7 +88,7 @@ export type OAuthProfile = z.infer<typeof OAuthProfileSchema>;
 const LoginCredentialSchema = z
   .object({
     email: toEmail.describe('User email').meta({ example: 'testuser@email.com' }),
-    password: z.string().describe('User password').meta({ example: 'password' }),
+    password: z.string().min(1).describe('User password').meta({ example: 'password' }),
   })
   .meta({ id: 'LoginCredentialDto' });
 
@@ -109,13 +110,17 @@ export function mapLoginResponse(entity: UserAdmin, accessToken: string): LoginR
 }
 
 const SignUpSchema = LoginCredentialSchema.extend({
-  name: z.string().describe('User name').meta({ example: 'Admin' }),
+  name: nullAsEmptyString.describe('User name').meta({
+    example: 'Admin',
+    ...new HistoryBuilder().noMoreMrEmptyString().getExtensions(),
+  }),
 }).meta({ id: 'SignUpDto' });
 
 const PinCodeResetSchema = z.object({
-  pinCode: z.string().regex(pinCodeRegex).optional().describe('New PIN code (4-6 digits)').meta({ example: '123456' }),
+  pinCode: z.string().regex(pinCodeRegex).optional().describe('New PIN code (6 digits)').meta({ example: '123456' }),
   password: z
     .string()
+    .min(1)
     .optional()
     .describe('User password (required if PIN code is not provided)')
     .meta({ example: 'password' }),
@@ -124,7 +129,7 @@ const PinCodeResetSchema = z.object({
 const SessionUnlockSchema = PinCodeResetSchema.meta({ id: 'SessionUnlockDto' });
 
 const PinCodeChangeSchema = PinCodeResetSchema.extend({
-  newPinCode: z.string().regex(pinCodeRegex).describe('New PIN code (4-6 digits)'),
+  newPinCode: z.string().regex(pinCodeRegex).describe('New PIN code (6 digits)').meta({ example: '123456' }),
 }).meta({ id: 'PinCodeChangeDto' });
 
 export class LoginCredentialDto extends createZodDto(LoginCredentialSchema) {}
@@ -133,8 +138,12 @@ export class LoginResponseDto extends createZodDto({
   accessToken: z.string().describe('Access token'),
   userId: z.uuidv4().describe('User ID'),
   userEmail: toEmail.describe('User email'),
-  name: z.string().describe('User name'),
-  profileImagePath: z.string().describe('Profile image path'),
+  name: z.string().nullable().describe('User name').meta(new HistoryBuilder().noMoreMrEmptyString().getExtensions()),
+  profileImagePath: z
+    .string()
+    .nullable()
+    .describe('Profile image path')
+    .meta(new HistoryBuilder().noMoreMrEmptyString().getExtensions()),
   isAdmin: z.boolean().describe('Is admin user'),
   shouldChangePassword: z.boolean().describe('Should change password'),
   isOnboarded: z.boolean().describe('Is onboarded'),
@@ -148,13 +157,13 @@ export class LogoutResponseDto extends createZodDto({
 export class SignUpDto extends createZodDto(SignUpSchema) {}
 
 export class ChangePasswordDto extends createZodDto({
-  password: z.string().describe('Current password').meta({ example: 'password' }),
+  password: z.string().min(1).describe('Current password').meta({ example: 'password' }),
   newPassword: z.string().min(8).describe('New password (min 8 characters)').meta({ example: 'password' }),
   invalidateSessions: z.boolean().default(false).optional().describe('Invalidate all other sessions'),
 }) {}
 
 export class PinCodeSetupDto extends createZodDto({
-  pinCode: z.string().regex(pinCodeRegex).describe('PIN code (4-6 digits)').meta({ example: '123456' }),
+  pinCode: z.string().regex(pinCodeRegex).describe('PIN code (6 digits)').meta({ example: '123456' }),
 }) {}
 
 export class PinCodeResetDto extends createZodDto(PinCodeResetSchema) {}
@@ -185,6 +194,19 @@ export class OAuthAuthorizeResponseDto extends createZodDto({
 
 export class OAuthBackchannelLogoutDto extends createZodDto({
   logout_token: z.string().describe('OAuth logout token'),
+}) {}
+
+export class AuthCodeCreateDto extends createZodDto({
+  codeChallenge: z.hash('sha256', { enc: 'base64url' }).describe('PKCE code challenge (S256, base64url)'),
+}) {}
+
+export class AuthCodeResponseDto extends createZodDto({
+  code: z.string().describe('One-time code'),
+}) {}
+
+export class AuthCodeExchangeDto extends createZodDto({
+  code: z.string().min(1).describe('One-time code'),
+  codeVerifier: z.base64url().min(43).max(128).describe('PKCE code verifier (base64url)'),
 }) {}
 
 export class AuthStatusResponseDto extends createZodDto({

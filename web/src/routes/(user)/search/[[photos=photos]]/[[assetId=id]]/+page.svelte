@@ -6,12 +6,8 @@
   import GalleryViewer from '#lib/components/shared-components/gallery-viewer/GalleryViewer.svelte';
   import SearchBar from '#lib/components/shared-components/search-bar/SearchBar.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
-  import ChangeDate from '#lib/components/timeline/actions/ChangeDateAction.svelte';
-  import ChangeDescription from '#lib/components/timeline/actions/ChangeDescriptionAction.svelte';
-  import ChangeLocation from '#lib/components/timeline/actions/ChangeLocationAction.svelte';
-  import DeleteAssets from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
+  import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
-  import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
   import { QueryParameter } from '#lib/constants.ts';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
@@ -22,11 +18,12 @@
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { lang, locale } from '#lib/stores/preferences.store.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { parseUtcDate } from '#lib/utils/date-time.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
-  import { isAlbumsRoute, isPeopleRoute, navigate } from '#lib/utils/navigation.ts';
+  import { isAlbumsRoute, isLoginRoute, isPeopleRoute, navigate } from '#lib/utils/navigation.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import {
     AssetVisibility,
@@ -38,6 +35,7 @@
     searchSmart,
     searchTranscription,
     type AlbumResponseDto,
+    type AssetBulkUpdateDto,
     type AssetResponseDto,
     type MetadataSearchDto,
     type SmartSearchDto,
@@ -61,6 +59,7 @@
   // behavior for history.back(). To prevent that we store the previous page
   // manually and navigate back to that.
   let previousRoute = $state<string>(Route.explore());
+  const goBack = () => goto(previousRoute);
 
   let nextPage = $state(1);
   let searchResultAlbums: AlbumResponseDto[] = $state([]);
@@ -89,6 +88,19 @@
     untrack(() => handlePromiseError(onSearchQueryUpdate()));
   });
 
+  const onAssetsUpdate = ({ ids, isFavorite }: AssetBulkUpdateDto) => {
+    if (isFavorite === undefined) {
+      return;
+    }
+
+    const updatedIds = new Set(ids);
+    for (const asset of searchResultAssets) {
+      if (updatedIds.has(asset.id)) {
+        asset.isFavorite = isFavorite;
+      }
+    }
+  };
+
   $effect(() => {
     if (scrollY) {
       scrollYHistory = scrollY;
@@ -99,7 +111,7 @@
     if (shallow && type === 'goto') return;
 
     // Prevent setting previousRoute to the current page.
-    if (from?.url && from.route.id !== page.route.id) {
+    if (from?.url && from.route.id !== page.route.id && !isLoginRoute(from.route.id)) {
       previousRoute = from.url.href;
     }
     const route = from?.route?.id;
@@ -423,10 +435,10 @@
 </script>
 
 <svelte:window bind:scrollY />
-<OnEvents {onAlbumAddAssets} {onAssetsArchive} {onAssetsUnarchive} />
+<OnEvents {onAlbumAddAssets} {onAssetsArchive} {onAssetsUnarchive} {onAssetsUpdate} onAssetsDelete={removeResults} />
 
 {#if searchTermKeys.length > 0}
-  <section id="search-chips" class="mx-auto mt-24 w-full max-w-7xl px-4 sm:px-8 lg:px-12">
+  <section id="search-chips" class="mx-auto mt-24 w-full max-w-7xl px-4 max-md:mt-18 sm:px-8 lg:px-12">
     <div class="flex w-full flex-wrap place-content-center place-items-center gap-2.5 sm:gap-3">
       {#each searchTermKeys as searchKey (searchKey)}
         {const value = $derived(terms[searchKey])}
@@ -479,7 +491,10 @@
 {/if}
 
 <section
-  class="m-4 mb-12 max-h-screen bg-immich-bg dark:bg-immich-dark-bg"
+  class={[
+    'm-4 mb-12 max-h-screen bg-immich-bg dark:bg-immich-dark-bg',
+    searchTermKeys.length === 0 && 'mt-24 max-md:mt-18',
+  ]}
   bind:clientHeight={viewport.height}
   bind:clientWidth={viewport.width}
   bind:this={searchResultsElement}
@@ -540,30 +555,21 @@
           />
           <ActionButton action={Actions.AddToAlbum} />
           {#if assetMultiSelectManager.isAllUserOwned}
-            <FavoriteAction
-              removeFavorite={assetMultiSelectManager.isAllFavorite}
-              onFavorite={(ids, isFavorite) => {
-                for (const id of ids) {
-                  const asset = searchResultAssets.find((asset) => asset.id === id);
-                  if (asset) {
-                    asset.isFavorite = isFavorite;
-                  }
-                }
-              }}
-            />
+            <ActionButton action={Actions.Favorite} />
+            <ActionButton action={Actions.Unfavorite} />
 
             <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
               <ActionMenuItem action={Actions.AddToAlbum} />
               <DownloadAction menuItem />
-              <ChangeDate menuItem />
-              <ChangeDescription menuItem />
-              <ChangeLocation menuItem />
+              <ActionMenuItem action={Actions.ChangeDate} />
+              <ActionMenuItem action={Actions.ChangeDescription} />
+              <ActionMenuItem action={Actions.ChangeLocation} />
               <ActionMenuItem action={Actions.Archive} />
               <ActionMenuItem action={Actions.Unarchive} />
               <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
               <ActionMenuItem action={Actions.Tag} />
 
-              <DeleteAssets menuItem onAssetDelete={removeResults} onUndoDelete={onSearchQueryUpdate} />
+              <DeleteAssetsAction menuItem onAssetDelete={removeResults} onUndoDelete={onSearchQueryUpdate} />
 
               <hr />
               <ActionMenuItem action={Actions.RefreshFacesJob} />
@@ -583,11 +589,17 @@
       </div>
     {:else}
       <div class="fixed inset-s-0 top-0 z-2 w-full">
-        <ControlAppBar onClose={() => goto(previousRoute)} backIcon={mdiArrowLeft}>
-          <div class="mx-auto w-full max-w-2xl pe-2">
-            <SearchBar grayTheme={false} />
+        {#if mediaQueryManager.maxMd}
+          <div class="p-2">
+            <SearchBar grayTheme onBack={goBack} />
           </div>
-        </ControlAppBar>
+        {:else}
+          <ControlAppBar onClose={goBack} backIcon={mdiArrowLeft}>
+            <div class="mx-auto w-full max-w-2xl pe-2">
+              <SearchBar grayTheme={false} />
+            </div>
+          </ControlAppBar>
+        {/if}
       </div>
     {/if}
   </section>

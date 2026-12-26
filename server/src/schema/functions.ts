@@ -381,6 +381,21 @@ export const asset_edit_audit = registerFunction({
     END`,
 });
 
+export const asset_ocr_set_is_pending_reset = registerFunction({
+  name: 'asset_ocr_set_is_pending_reset',
+  returnType: 'TRIGGER',
+  language: 'PLPGSQL',
+  body: `
+    BEGIN
+      INSERT INTO session_sync_checkpoint ("sessionId", "type", "ack", "isPendingReset")
+      SELECT "id", 'AssetOcrV1', 'AssetOcrV1|00000000-0000-0000-0000-000000000000', true
+      FROM session
+      FOR KEY SHARE SKIP LOCKED
+      ON CONFLICT ("sessionId", "type") DO UPDATE SET "isPendingReset" = true;
+      RETURN NULL;
+    END`,
+});
+
 export const asset_ocr_delete_audit = registerFunction({
   name: 'asset_ocr_delete_audit',
   returnType: 'TRIGGER',

@@ -1,18 +1,17 @@
 <script lang="ts">
   import OnEvents from '#lib/components/OnEvents.svelte';
   import type { AssetCursor } from '#lib/components/asset-viewer/AssetViewer.svelte';
-  import type { Action } from '#lib/components/asset-viewer/actions/action.ts';
   import AssetSelectionRotateShortcuts from '#lib/components/assets/AssetSelectionRotateShortcuts.svelte';
   import Thumbnail from '#lib/components/assets/thumbnail/Thumbnail.svelte';
-  import { AssetAction } from '#lib/constants.ts';
   import Portal from '#lib/elements/Portal.svelte';
   import type { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
-  import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
   import type { TimelineAsset, Viewport } from '#lib/managers/timeline-manager/types.ts';
   import type { TranscriptionPresentation } from '#lib/managers/transcription-presentation-manager.svelte.ts';
   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
   import ShortcutsModal from '#lib/modals/ShortcutsModal.svelte';
+  import { readPreloadedQuery } from '#lib/queries/client.ts';
+  import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
@@ -101,7 +100,10 @@
 
   // Instant edits emit the updated asset after regenerated media is ready.
   // Refresh both the thumbnail cache key and dimensions without reloading search.
-  const onAssetUpdate = (asset: AssetResponseDto) => {
+  // Archiving the asset open in the viewer removes it from the list.
+  const onAssetUpdate = async (asset: AssetResponseDto) => {
+    const listedAsset = assets.find(({ id }) => id === asset.id);
+    const becameArchived = Boolean(asset.isArchived && listedAsset && !listedAsset.isArchived);
     const lists = [assets, viewerAssets];
     if (pageMap) {
       for (const state of Object.values(pageMap)) {
@@ -118,6 +120,9 @@
     }
     if (assetInteraction.hasSelectedAsset(asset.id)) {
       assetInteraction.selectAsset(toTimelineAsset(asset));
+    }
+    if (becameArchived && assetViewerManager.asset?.id === asset.id) {
+      await removeViewedAsset();
     }
   };
 
@@ -459,7 +464,7 @@
   };
 
   const trashOrDelete = async (force: boolean = false) => {
-    const forceOrNoTrash = force || !featureFlagsManager.value.trash;
+    const forceOrNoTrash = force || !readPreloadedQuery(getUserConfigQuery()).trash.enabled;
     const selectedAssets = assetInteraction.assets;
 
     if ($showDeleteModal && forceOrNoTrash) {
@@ -573,41 +578,39 @@
     }
   };
 
-  const handleAction = async (action: Action) => {
-    switch (action.type) {
-      case AssetAction.ARCHIVE:
-      case AssetAction.DELETE:
-      case AssetAction.TRASH: {
-        const nextAsset = assetCursor.nextAsset ?? assetCursor.previousAsset;
-        if (pageMap) {
-          for (const state of Object.values(pageMap)) {
-            if (state.status !== 'loaded') {
-              continue;
-            }
-
-            const idx = state.assets.findIndex((a) => a.id === action.asset.id);
-            if (idx !== -1) {
-              state.assets.splice(idx, 1);
-              break;
-            }
-          }
-        } else {
-          assets.splice(
-            assets.findIndex((currentAsset) => currentAsset.id === action.asset.id),
-            1,
-          );
-        }
-        if (resolvedAssets.length === 0) {
-          return await goto(Route.photos());
-        }
-        if (nextAsset) {
-          await navigateToAsset(nextAsset);
-        }
-        onAssetRemove?.(action.asset.id);
-        break;
-      }
-      // no default
+  const onAssetsRemove = async (assetIds: string[]) => {
+    if (assetViewerManager.asset && assetIds.includes(assetViewerManager.asset.id)) {
+      await removeViewedAsset();
     }
+  };
+
+  const removeViewedAsset = async () => {
+    const { current, nextAsset, previousAsset } =
+      listedCursor?.current.id === assetViewerManager.asset?.id ? listedCursor : assetCursor;
+    if (pageMap) {
+      for (const state of Object.values(pageMap)) {
+        if (state.status !== 'loaded') {
+          continue;
+        }
+
+        const idx = state.assets.findIndex((a) => a.id === current.id);
+        if (idx !== -1) {
+          state.assets.splice(idx, 1);
+          break;
+        }
+      }
+    } else {
+      const idx = assets.findIndex((a) => a.id === current.id);
+      if (idx !== -1) {
+        assets.splice(idx, 1);
+      }
+    }
+    if (resolvedAssets.length === 0) {
+      await goto(Route.photos());
+    } else {
+      await navigateToAsset(nextAsset ?? previousAsset);
+    }
+    onAssetRemove?.(current.id);
   };
 
   const assetMouseEventHandler = (asset: TimelineAsset | null) => {
@@ -639,9 +642,16 @@
     nextAsset: getNextAsset(navigationAssets, assetViewerManager.asset),
     previousAsset: getPreviousAsset(navigationAssets, assetViewerManager.asset),
   });
+
+  let listedCursor = $state<AssetCursor>();
+  $effect(() => {
+    if (navigationAssets.some(({ id }) => id === assetCursor.current?.id)) {
+      listedCursor = assetCursor;
+    }
+  });
 </script>
 
-<OnEvents {onAssetUpdate} />
+<OnEvents {onAssetUpdate} onAssetsDelete={onAssetsRemove} onAssetsArchive={onAssetsRemove} />
 <AssetSelectionRotateShortcuts {assetInteraction} />
 
 <svelte:window {@attach shortcuts(shortcutList)} />
@@ -722,7 +732,6 @@
     {#await import('#lib/components/asset-viewer/AssetViewer.svelte') then { default: AssetViewer }}
       <AssetViewer
         cursor={assetCursor}
-        onAction={handleAction}
         onRandom={handleRandom}
         onAssetChange={onAssetUpdate}
         onClose={() => {
