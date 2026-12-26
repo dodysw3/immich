@@ -52,7 +52,7 @@ interface EditTool {
   manager: EditToolManager;
 }
 
-class EditManager {
+export class EditManager {
   tools: EditTool[] = [
     {
       type: EditToolType.Transform,

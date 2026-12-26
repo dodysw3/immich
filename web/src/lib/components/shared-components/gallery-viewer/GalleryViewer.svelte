@@ -585,8 +585,9 @@
   };
 
   const removeViewedAsset = async () => {
-    const { current, nextAsset, previousAsset } =
-      listedCursor?.current.id === assetViewerManager.asset?.id ? listedCursor : assetCursor;
+    const cursor =
+      listedCursor && listedCursor.current.id === assetViewerManager.asset?.id ? listedCursor : assetCursor;
+    const { current, nextAsset, previousAsset } = cursor;
     if (pageMap) {
       for (const state of Object.values(pageMap)) {
         if (state.status !== 'loaded') {
@@ -643,7 +644,7 @@
     previousAsset: getPreviousAsset(navigationAssets, assetViewerManager.asset),
   });
 
-  let listedCursor = $state<AssetCursor>();
+  let listedCursor = $state<AssetCursor | undefined>();
   $effect(() => {
     if (navigationAssets.some(({ id }) => id === assetCursor.current?.id)) {
       listedCursor = assetCursor;

@@ -34,7 +34,6 @@
     searchMoments,
     searchSmart,
     searchTranscription,
-    type AlbumResponseDto,
     type AssetBulkUpdateDto,
     type AssetResponseDto,
     type MetadataSearchDto,
@@ -62,7 +61,6 @@
   const goBack = () => goto(previousRoute);
 
   let nextPage = $state(1);
-  let searchResultAlbums: AlbumResponseDto[] = $state([]);
   let searchResultAssets: AssetResponseDto[] = $state([]);
   let isLoading = $state(true);
   let scrollY = $state(0);
@@ -154,7 +152,6 @@
   async function onSearchQueryUpdate() {
     nextPage = 1;
     searchResultAssets = [];
-    searchResultAlbums = [];
     transcriptionPresentation.clear();
     nextTranscriptionCursor = null;
     transcriptionCoverage = undefined;
@@ -175,7 +172,7 @@
     };
 
     try {
-      const { albums, assets } = await (async () => {
+      const { assets } = await (async () => {
         if (searchDto.transcription && !('query' in searchDto || 'queryAssetId' in searchDto)) {
           // Transcription search has a dedicated endpoint; one result per video
           // with its match presentation kept in a side map, not on the asset.
@@ -209,7 +206,6 @@
           }
           nextTranscriptionCursor = response.nextCursor;
           return {
-            albums: { items: [] as AlbumResponseDto[] },
             assets: {
               ...response,
               items: response.items.map((item) => item.asset),
@@ -244,7 +240,6 @@
             },
           });
           return {
-            albums: { items: [] as AlbumResponseDto[] },
             assets: { ...response, items: response.items.map((item) => item.asset) },
           };
         }
@@ -256,7 +251,6 @@
         return await searchAssets({ metadataSearchDto: { ...searchDto } });
       })();
 
-      searchResultAlbums.push(...albums.items);
       searchResultAssets.push(...assets.items);
 
       nextPage = Number(assets.nextPage) || 0;

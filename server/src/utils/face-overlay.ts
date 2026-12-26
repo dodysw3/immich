@@ -6,10 +6,10 @@ export interface OverlayFace {
   boundingBoxX2: number;
   boundingBoxY1: number;
   boundingBoxY2: number;
-  person?: { name: string; isHidden?: boolean } | null;
+  person?: { name: string | null; isHidden?: boolean } | null;
 }
 
-export const isPlaceholderFaceName = (name: string | undefined): boolean =>
+export const isPlaceholderFaceName = (name: string | null | undefined): boolean =>
   new Set(['', '...', '…']).has(name?.trim() ?? '');
 
 export const getFaceReferenceLabels = (faces: OverlayFace[]): Map<string, string> => {
@@ -20,7 +20,7 @@ export const getFaceReferenceLabels = (faces: OverlayFace[]): Map<string, string
   let counter = 0;
   for (const face of numbered) {
     counter += 1;
-    const suffix = face.person && face.person.name.trim() === '' ? '*' : '';
+    const suffix = face.person && (face.person.name ?? '').trim() === '' ? '*' : '';
     labels.set(face.id, `[${counter}${suffix}]`);
   }
   return labels;
@@ -77,7 +77,8 @@ export const buildFaceOverlaySvg = (
   const elements = boxes.map((box) => {
     const { face, x, y, width, height } = box;
     const bottom = y + height;
-    const text = (isPlaceholderFaceName(face.person?.name) ? (labels.get(face.id) ?? '…') : face.person!.name).trim();
+    const rawName = face.person?.name;
+    const text = (isPlaceholderFaceName(rawName) ? (labels.get(face.id) ?? '…') : (rawName ?? '')).trim();
     const available = Math.max(1, width - 8 * scale);
     const words = text.split(/\s+/);
     const hasFaceBelow = boxes.some(

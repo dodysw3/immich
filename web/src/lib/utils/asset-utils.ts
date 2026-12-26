@@ -6,6 +6,7 @@ import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { getDownloadInfoMutation } from '#lib/queries/download.query.ts';
+import { Route } from '#lib/route.ts';
 import { locale } from '#lib/stores/preferences.store.ts';
 import { downloadUrlPost } from '#lib/utils.ts';
 import { getByteUnitString } from '#lib/utils/byte-units.ts';
@@ -14,6 +15,7 @@ import { navigate } from '#lib/utils/navigation.ts';
 import { asQueryString } from '#lib/utils/shared-links.ts';
 import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import {
+  AssetVisibility,
   getBaseUrl,
   updateAsset,
   updateAssets,

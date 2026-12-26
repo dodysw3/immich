@@ -96,6 +96,7 @@ import {
 import { DateTime } from 'luxon';
 import { type MessageFormatter } from 'svelte-i18n';
 import { get } from 'svelte/store';
+import { goto } from '$app/navigation';
 
 type EditorAvailabilityOptions = {
   isOwner: boolean;

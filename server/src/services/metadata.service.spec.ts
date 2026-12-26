@@ -1961,7 +1961,7 @@ describe(MetadataService.name, () => {
       const asset = AssetFactory.create({ originalFileName: 'CRW_4071.CRW' });
       mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
       mocks.media.getImageMetadata.mockRejectedValue(new Error('unsupported'));
-      mockReadTags({ ImageSize: '3072x2048', ImageWidth: 3072, ImageHeight: 2048, Rotation: 270 });
+      mockReadTags({ ImageWidth: 3072, ImageHeight: 2048, Rotation: 270 });
 
       await sut.handleMetadataExtraction({ id: asset.id });
       expect(mocks.asset.update).toHaveBeenCalledWith(

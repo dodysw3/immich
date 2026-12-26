@@ -387,6 +387,8 @@ with
       asset."isFavorite"
       and asset."ownerId" = $1 as "isFavorite",
       asset.type = 'IMAGE' as "isImage",
+      asset.type = 'OTHER'
+      and lower(asset."originalFileName") like '%.pdf' as "isPdf",
       asset."deletedAt" is not null as "isTrashed",
       "asset"."livePhotoVideoId",
       extract(
@@ -415,6 +417,24 @@ with
       ) as "ratio",
       "asset_exif"."city",
       "asset_exif"."country",
+      (
+        select
+          r.value -> 'result' ->> 'title'
+        from
+          asset_metadata am,
+          jsonb_each(am.value -> 'runs') r
+        where
+          am."assetId" = asset.id
+          and am.key = $2
+          and r.value ->> 'status' = 'completed'
+        order by
+          coalesce(
+            r.value ->> 'finishedAt',
+            r.value ->> 'requestedAt'
+          ) desc
+        limit
+          1
+      ) as "aiInterpretationTitle",
       "stack"
     from
       "asset"
@@ -427,14 +447,14 @@ with
         where
           "stacked"."stackId" = "asset"."stackId"
           and "stacked"."deletedAt" is null
-          and "stacked"."visibility" = $2
+          and "stacked"."visibility" = $3
         group by
           "stacked"."stackId"
       ) as "stacked_assets" on true
     where
       "asset"."deletedAt" is null
       and "asset"."visibility" in ('archive', 'timeline')
-      and date_trunc('MONTH', "localDateTime" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' = $3
+      and date_trunc('MONTH', "localDateTime" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' = $4
       and not exists (
         select
         from
@@ -455,6 +475,7 @@ with
       coalesce(array_agg("visibility"), '{}') as "visibility",
       coalesce(array_agg("isFavorite"), '{}') as "isFavorite",
       coalesce(array_agg("isImage"), '{}') as "isImage",
+      coalesce(array_agg("isPdf"), '{}') as "isPdf",
       coalesce(array_agg("isTrashed"), '{}') as "isTrashed",
       coalesce(array_agg("livePhotoVideoId"), '{}') as "livePhotoVideoId",
       coalesce(array_agg("fileCreatedAt"), '{}') as "fileCreatedAt",
@@ -467,6 +488,7 @@ with
       coalesce(array_agg("thumbhash"), '{}') as "thumbhash",
       coalesce(array_agg("city"), '{}') as "city",
       coalesce(array_agg("country"), '{}') as "country",
+      coalesce(array_agg("aiInterpretationTitle"), '{}') as "aiInterpretationTitle",
       coalesce(json_agg("stack"), '[]') as "stack"
     from
       "cte"
@@ -505,6 +527,72 @@ where
 limit
   $5
 
+-- AssetRepository.getAssetIdByCameraMake
+with
+  "makes" as (
+    select
+      "make"
+    from
+      "asset_exif"
+    where
+      "make" is not null
+      and "make" != $1
+    group by
+      "make"
+    having
+      count("assetId") >= $2
+  )
+select distinct
+  on ("asset_exif"."make") "assetId" as "data",
+  "asset_exif"."make" as "value"
+from
+  "asset"
+  inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
+  inner join "makes" on "asset_exif"."make" = "makes"."make"
+where
+  "ownerId" = $3::uuid
+  and "visibility" = $4
+  and "type" = $5
+  and "deletedAt" is null
+order by
+  "asset_exif"."make"
+limit
+  $6
+
+-- AssetRepository.getAssetIdByCameraModel
+with
+  "models" as (
+    select
+      "model"
+    from
+      "asset_exif"
+    where
+      "make" = $1
+      and "model" is not null
+      and "model" != $2
+    group by
+      "model"
+    having
+      count("assetId") >= $3
+  )
+select distinct
+  on ("asset_exif"."model") "assetId" as "data",
+  "asset_exif"."model" as "value"
+from
+  "asset"
+  inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
+  inner join "models" on "asset_exif"."model" = "models"."model"
+where
+  "ownerId" = $4::uuid
+  and "asset_exif"."make" = $5
+  and "visibility" = $6
+  and "type" = $7
+  and "deletedAt" is null
+order by
+  "asset_exif"."model"
+limit
+  $8
+
 -- AssetRepository.getRecentlyCreatedAssetIds
 select
   "id" as "data",
@@ -538,6 +626,16 @@ order by
   "originalPath"
 limit
   $4
+
+-- AssetRepository.filterNewExternalAssetPaths
+select
+  "path",
+  "asset"."originalPath" as "existingPath"
+from
+  unnest(array[$1]::text[]) as "path"
+  left join "asset" on "asset"."libraryId" = $2::uuid
+  and "asset"."isExternal" = $3
+  and normalize("asset"."originalPath", nfc) = normalize("path"."path", nfc)
 
 -- AssetRepository.setOffline
 update "asset"
@@ -637,6 +735,16 @@ select
           "asset_edit"."sequence" asc
       ) as agg
   ) as "edits",
+  exists (
+    select
+      "asset_file"."path"
+    from
+      "asset_file"
+    where
+      "asset_file"."assetId" = "asset"."id"
+      and "asset_file"."type" = $1
+      and "asset_file"."isEdited" = $2
+  ) as "hasEditedPreview",
   "asset_exif"."exifImageWidth",
   "asset_exif"."exifImageHeight",
   "asset_exif"."orientation"
@@ -644,7 +752,7 @@ from
   "asset"
   inner join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
 where
-  "asset"."id" = $1
+  "asset"."id" = $3
 
 -- AssetRepository.getForEdit
 select

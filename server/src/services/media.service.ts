@@ -446,33 +446,35 @@ export class MediaService extends BaseService {
         child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`pdftoppm exited with code ${code}`))));
       });
 
-      const { info, data } = await this.mediaRepository.decodeImage(pngPath, {
-        colorspace: Colorspace.Srgb,
-        processInvalidImages: false,
+      using bitmap = await this.mediaRepository.decodeImage(pngPath, {
+        profile: image.colorspace,
+        strict: process.env.IMMICH_PROCESS_INVALID_IMAGES !== 'true',
       });
 
       const thumbnailOptions = {
-        colorspace: Colorspace.Srgb,
-        processInvalidImages: false,
-        raw: info,
-        edits: [] as never[],
+        ...image.thumbnail,
+        edits: [],
+        format: image.thumbnail.format,
+        progressive: !!image.thumbnail.progressive,
         decodingTier: THUMBNAIL_DECODING_TIER,
-      } as const;
-      const decoded = { data, info };
+      };
+      const previewOptions = {
+        ...image.preview,
+        edits: [],
+        format: image.preview.format,
+        progressive: !!image.preview.progressive,
+        decodingTier: 0,
+      };
       const [thumbhash] = await Promise.all([
-        this.mediaRepository.generateThumbhash(decoded, thumbnailOptions),
-        this.mediaRepository.generateThumbnail(
-          decoded,
-          { ...image.thumbnail, ...thumbnailOptions },
-          thumbnailFile.path,
-        ),
-        this.mediaRepository.generateThumbnail(decoded, { ...image.preview, ...thumbnailOptions }, previewFile.path),
+        this.mediaRepository.generateThumbhash(bitmap, { edits: [] }),
+        this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailFile.path),
+        this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewFile.path),
       ]);
 
       return {
         files: [previewFile, thumbnailFile],
-        thumbhash: thumbhash as Buffer,
-        fullsizeDimensions: { width: info.width, height: info.height },
+        thumbhash,
+        fullsizeDimensions: { width: bitmap.width, height: bitmap.height },
       };
     } finally {
       await this.storageRepository.unlinkDir(folder, { recursive: true, force: true });

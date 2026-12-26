@@ -346,7 +346,7 @@ describe('sampleEvidenceLines', () => {
     expect(markers.length).toBeGreaterThanOrEqual(1);
     const keptIdxs = sampled.lines
       .filter((text) => !text.includes('omitted]'))
-      .map((text) => Number(text.match(/number (\d+)/)![1]));
+      .map((text) => Number(/number (\d+)/.exec(text)![1]));
     // Not everything survives, but the stride reaches deep into the timeline.
     expect(keptIdxs.length).toBeLessThan(60);
     expect(Math.max(...keptIdxs.filter((index) => index !== 59))).toBeGreaterThan(30);
@@ -363,7 +363,7 @@ describe('sampleEvidenceLines', () => {
     expect(sampled.sampled).toBe(true);
     const markers = sampled.lines.filter((text) => text.includes('omitted]'));
     for (const marker of markers) {
-      const match = marker.match(/\[… (\d+) segments \((\d+\.\d)s-(\d+\.\d)s\) omitted\]/)!;
+      const match = /\[… (\d+) segments \((\d+\.\d)s-(\d+\.\d)s\) omitted\]/.exec(marker)!;
       expect(Number(match[1])).toBeGreaterThanOrEqual(1);
       expect(Number(match[3])).toBeGreaterThan(Number(match[2]));
     }

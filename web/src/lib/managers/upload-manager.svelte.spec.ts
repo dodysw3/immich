@@ -5,7 +5,7 @@ import { beforeEach, describe, expect } from 'vitest';
 
 describe('uploadManager', () => {
   beforeEach(() => {
-    uploadManager.mediaTypes = { image: ['.jpg'], video: [], sidecar: [] };
+    uploadManager.mediaTypes = { image: ['.jpg'], pdf: [], video: [], sidecar: [] };
   });
 
   test('loads the supported extensions on app init', async ({ data }) => {

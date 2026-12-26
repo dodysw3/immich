@@ -672,7 +672,6 @@ export class LibraryService extends BaseService {
         }
       }
     }
-    }
 
     this.logger.log(
       `Finished scan of library ${library.id}: queued ${counts[LibraryChange.Import]} file(s) for import, offlined ${counts[LibraryChange.Offline]}, onlined ${counts[LibraryChange.Online]} and refreshed ${counts[LibraryChange.Refresh]} asset(s)`,

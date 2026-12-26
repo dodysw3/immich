@@ -4,12 +4,8 @@
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import GalleryViewer from '#lib/components/shared-components/gallery-viewer/GalleryViewer.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
-  import ChangeDate from '#lib/components/timeline/actions/ChangeDateAction.svelte';
-  import ChangeDescription from '#lib/components/timeline/actions/ChangeDescriptionAction.svelte';
-  import ChangeLocation from '#lib/components/timeline/actions/ChangeLocationAction.svelte';
-  import DeleteAssets from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
+  import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
-  import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
   import { SessionStorageKey } from '#lib/constants.ts';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
@@ -254,18 +250,14 @@
         />
         <ActionButton action={Actions.AddToAlbum} />
         {#if assetMultiSelectManager.isAllUserOwned}
-          <FavoriteAction
-            removeFavorite={assetMultiSelectManager.isAllFavorite}
-            onFavorite={() => {
-              assetMultiSelectManager.clear();
-            }}
-          />
+          <ActionButton action={Actions.Favorite} />
+          <ActionButton action={Actions.Unfavorite} />
           <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
             <ActionMenuItem action={Actions.AddToAlbum} />
             <DownloadAction menuItem />
-            <ChangeDate menuItem />
-            <ChangeDescription menuItem />
-            <ChangeLocation menuItem />
+            <ActionMenuItem action={Actions.ChangeDate} />
+            <ActionMenuItem action={Actions.ChangeDescription} />
+            <ActionMenuItem action={Actions.ChangeLocation} />
             {#if assetMultiSelectManager.isAllArchived}
               <ActionMenuItem action={Actions.Unarchive} />
             {:else}
@@ -275,7 +267,7 @@
             {#if authManager.preferences.tags.enabled}
               <ActionMenuItem action={Actions.Tag} />
             {/if}
-            <DeleteAssets menuItem {onAssetDelete} />
+            <DeleteAssetsAction menuItem onAssetDelete={onAssetDelete} />
 
             <hr />
             <ActionMenuItem action={Actions.RefreshFacesJob} />

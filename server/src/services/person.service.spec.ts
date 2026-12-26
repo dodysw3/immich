@@ -1475,8 +1475,8 @@ describe(PersonService.name, () => {
           lastFullRun: new Date(2026, 11, 1, 0, 0, 0).toISOString(),
         };
         const face = AssetFaceFactory.create();
-        mocks.systemMetadata.get.mockImplementation(async (key) =>
-          key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined,
+        mocks.systemMetadata.get.mockImplementation((key) =>
+          Promise.resolve(key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined),
         );
         mocks.person.getLatestFaceDate.mockResolvedValue(new Date(2026, 11, 7, 12, 0, 0).toISOString());
         mocks.person.getAllFaces.mockReturnValue(makeStream([face]));
@@ -1516,8 +1516,8 @@ describe(PersonService.name, () => {
           lastFullRun: new Date(2026, 11, 1, 0, 0, 0).toISOString(),
         };
         const face = AssetFaceFactory.create();
-        mocks.systemMetadata.get.mockImplementation(async (key) =>
-          key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined,
+        mocks.systemMetadata.get.mockImplementation((key) =>
+          Promise.resolve(key === SystemMetadataKey.FacialRecognitionState ? (state as any) : undefined),
         );
         mocks.person.getLatestFaceDate.mockResolvedValue(new Date(2026, 11, 2, 0, 0, 0).toISOString());
         mocks.person.getAllFaces.mockReturnValue(makeStream([face]));

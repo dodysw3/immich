@@ -5,7 +5,7 @@
   import { editManager } from '#lib/managers/edit/edit-manager.svelte.ts';
   import { searchStore } from '#lib/stores/search.svelte.ts';
   import { handlePromiseError } from '#lib/utils.ts';
-  import { isModalOpen, shouldIgnoreEvent } from '@immich/ui';
+  import { modalManager, shouldIgnoreEvent } from '@immich/ui';
 
   type Props = {
     assetInteraction: AssetMultiSelectManager;
@@ -34,7 +34,7 @@
       event.repeat ||
       searchStore.isSearchEnabled ||
       assetViewerManager.isViewing ||
-      isModalOpen() ||
+      modalManager.isOpen() ||
       !assetInteraction.selectionActive
     ) {
       return;

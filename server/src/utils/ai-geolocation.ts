@@ -91,7 +91,7 @@ export const expandPlaceName = (name: string): PlaceNameExpansion => {
   add(clean);
 
   // A trailing qualifier narrows a name without being part of it.
-  const qualified = clean.match(/^(.+?)\s*\(([^()]+)\)$/);
+  const qualified = /^(.+?)\s*\(([^()]+)\)$/.exec(clean);
   const base = qualified?.[1] ?? clean;
   if (qualified) {
     add(qualified[1]);

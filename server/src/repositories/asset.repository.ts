@@ -41,6 +41,7 @@ import {
   inSharedAlbum,
   removeUndefinedKeys,
   truncatedDate,
+  unnest,
   withCoordinatesFilter,
   withDefaultVisibility,
   withEdits,

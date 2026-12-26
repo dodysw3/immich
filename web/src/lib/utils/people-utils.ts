@@ -147,14 +147,14 @@ const hasFaceBelow = (box: BoundingBox, allBoxes: BoundingBox[]): boolean => {
   });
 };
 
-export type FaceWithName = Faces & { person?: { name: string } | null | undefined };
+export type FaceWithName = Faces & { person?: { name: string | null } | null | undefined };
 
 export const facePositionOrder = (a: Faces, b: Faces): number =>
   a.boundingBoxX1 - b.boundingBoxX1 || a.boundingBoxY1 - b.boundingBoxY1;
 
 const PLACEHOLDER_FACE_NAMES = new Set(['', '...', '…']);
 
-export const isPlaceholderFaceName = (name: string | undefined): boolean =>
+export const isPlaceholderFaceName = (name: string | null | undefined): boolean =>
   PLACEHOLDER_FACE_NAMES.has(name?.trim() ?? '');
 
 /**
@@ -172,7 +172,7 @@ export const getFaceReferenceLabels = (faces: FaceWithName[]): Map<string, strin
   let counter = 0;
   for (const face of numbered) {
     counter += 1;
-    const suffix = face.person && face.person.name.trim() === '' ? '*' : '';
+    const suffix = face.person && (face.person.name ?? '').trim() === '' ? '*' : '';
     labels.set(face.id, `[${counter}${suffix}]`);
   }
   return labels;
@@ -188,9 +188,9 @@ export type FaceStats = {
 export const FACE_STATS_MIN_FACES = 16;
 
 export const getFaceStats = (
-  faces: { person?: { id: string; name: string; isHidden?: boolean } | null }[],
+  faces: { person?: { id: string; name: string | null; isHidden?: boolean } | null }[],
 ): FaceStats => {
-  const persons = new Map<string, { name: string }>();
+  const persons = new Map<string, { name: string | null }>();
   let faceCount = 0;
   for (const face of faces) {
     if (!face.person) {
@@ -213,12 +213,12 @@ export const getFaceStats = (
 };
 
 export const getPersonDisplayName = (
-  person: { name: string },
+  person: { name: string | null },
   faces: FaceWithName[],
   referenceLabels: Map<string, string>,
 ): string => {
   if (!isPlaceholderFaceName(person.name)) {
-    return person.name;
+    return person.name ?? '';
   }
   return [...faces]
     .sort(facePositionOrder)

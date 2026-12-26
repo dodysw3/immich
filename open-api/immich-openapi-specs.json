@@ -1653,6 +1653,132 @@
         "x-immich-state": "Stable"
       }
     },
+    "/admin/transcription/coverage": {
+      "get": {
+        "description": "Counts of videos per transcription coverage state (missing, in progress, failed, partial, complete, no-audio, no-speech) plus search-index currency. Populated independently of captioning and interpretation.",
+        "operationId": "getCoverageCounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionCoverageCounts"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Transcription coverage totals",
+        "tags": [
+          "Maintenance (admin)"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "maintenance"
+      }
+    },
+    "/admin/transcription/reconcile": {
+      "post": {
+        "description": "Schedules the deduplicated keyset sweep that finds missing, partial, and abandoned transcription work. Bounded per sweep; failed media is never auto-retried.",
+        "operationId": "queueReconciliation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionReconcileResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Queue transcription reconciliation",
+        "tags": [
+          "Maintenance (admin)"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "maintenance"
+      }
+    },
+    "/admin/transcription/voice-isolation": {
+      "post": {
+        "description": "Schedules the deduplicated, budgeted keyset sweep that queues the gated voice-isolated second pass for already-completed raw transcripts. No-op when the isolator is unconfigured or the kill switch is off.",
+        "operationId": "queueVoiceIsolation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionVoiceIsolationResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Queue voice-isolation backfill",
+        "tags": [
+          "Maintenance (admin)"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.6.0"
+          }
+        ],
+        "x-immich-permission": "maintenance"
+      }
+    },
     "/admin/users": {
       "get": {
         "description": "Search for users.",
@@ -4573,6 +4699,47 @@
         "x-immich-state": "Beta"
       }
     },
+    "/assets/rotation-suggestions": {
+      "get": {
+        "description": "List the authenticated user's image assets with a pending AI rotation suggestion (not applied or dismissed).",
+        "operationId": "listRotationSuggestions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationSuggestionListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List pending rotation suggestions",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
     "/assets/statistics": {
       "get": {
         "description": "Retrieve various statistics about the assets owned by the authenticated user.",
@@ -4804,6 +4971,255 @@
         ],
         "x-immich-permission": "asset.update",
         "x-immich-state": "Stable"
+      }
+    },
+    "/assets/{id}/ai-geolocation/remove": {
+      "post": {
+        "description": "Clear the location that was inferred for the asset from its AI interpretation and keep the asset from being geolocated again.",
+        "operationId": "removeAiGeolocation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Remove AI-inferred location",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/assets/{id}/ai-geolocation/review": {
+      "post": {
+        "description": "Accept or reject one saved location candidate as the asset owner.",
+        "operationId": "reviewGeoGuess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewGeoGuessDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Review a Geo-guess candidate",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/assets/{id}/annotated-original": {
+      "get": {
+        "description": "Renders face boxes and labels onto the original or edited image.",
+        "operationId": "downloadAssetAnnotated",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Annotation layers to render",
+            "in": "query",
+            "name": "layers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "faces"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "faces"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Download asset with face labels",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3"
+          },
+          {
+            "state": "Beta",
+            "version": "v3"
+          }
+        ],
+        "x-immich-permission": "asset.download",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/assets/{id}/av-metadata": {
+      "get": {
+        "description": "Retrieve the probed stream metadata (codec, bitrate, etc.) of a specific asset.",
+        "operationId": "getAssetAvMetadata",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvMetadataResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retrieve audio/video stream metadata",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.4.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/assets/{id}/edits": {
@@ -5176,7 +5592,7 @@
         "x-immich-state": "Stable"
       },
       "get": {
-        "description": "Retrieve the value of a specific metadata key associated with the specified asset.",
+        "description": "Retrieve the value of a specific metadata key associated with the specified asset. Returns an empty value if the asset has no metadata under this key.",
         "operationId": "getAssetMetadataByKey",
         "parameters": [
           {
@@ -5396,6 +5812,182 @@
         "x-immich-state": "Stable"
       }
     },
+    "/assets/{id}/rotation-suggestion": {
+      "get": {
+        "description": "Retrieve the latest AI rotation suggestion for an asset (suggested clockwise rotation or abstention, with model provenance). Responds with 404 when no suggestion exists or the caller cannot read the asset.",
+        "operationId": "getRotationSuggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationSuggestionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get rotation suggestion",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/assets/{id}/rotation-suggestion/apply": {
+      "post": {
+        "description": "Apply the suggested rotation through the non-destructive edit API: the suggested angle is merged into the existing rotate edit (sum mod 360, crop-first preserved) and edited thumbnails are regenerated. Never modifies the original file.",
+        "operationId": "applyRotationSuggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotationSuggestionApplyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationSuggestionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Apply rotation suggestion",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/assets/{id}/rotation-suggestion/dismiss": {
+      "post": {
+        "description": "Dismiss the suggested rotation so it no longer appears as pending.",
+        "operationId": "dismissRotationSuggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotationSuggestionDismissDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationSuggestionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Dismiss rotation suggestion",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
     "/assets/{id}/thumbnail": {
       "get": {
         "description": "Retrieve the thumbnail image for the specified asset. Viewing the fullsize thumbnail might redirect to downloadAsset, which requires a different permission.",
@@ -5501,6 +6093,189 @@
         ],
         "x-immich-permission": "asset.view",
         "x-immich-state": "Stable"
+      }
+    },
+    "/assets/{id}/transcript": {
+      "get": {
+        "description": "Retrieve sanitized speech transcript segments for the specified video asset.",
+        "operationId": "getAssetTranscript",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slug",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoTranscriptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retrieve video speech transcript",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/assets/{id}/video-faces": {
+      "get": {
+        "description": "Per-identity faces from the multi-frame video scan: first observed, sightings, and the latest run outcome for coverage display.",
+        "operationId": "getVideoFaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoFacesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List faces discovered in a video",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.3.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/assets/{id}/video-faces/{faceId}/thumbnail": {
+      "get": {
+        "description": "Crops the identity representative frame at its timestamp. WebP, cacheable per face until re-scan.",
+        "operationId": "getFaceThumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "faceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Face crop from its representative frame",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.3.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/assets/{id}/video/playback": {
@@ -7083,6 +7858,508 @@
         "x-immich-state": "Alpha"
       }
     },
+    "/documents": {
+      "get": {
+        "description": "List PDF documents owned by the authenticated user.",
+        "operationId": "getDocuments",
+        "parameters": [
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items per page",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filter documents by processing status",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "processing",
+                "ready",
+                "failed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List PDF documents",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/search": {
+      "get": {
+        "description": "Search PDF text and return matching documents with matching page numbers.",
+        "operationId": "searchDocuments",
+        "parameters": [
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search phrase",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Number of items per page",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filter documents by processing status",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "processing",
+                "ready",
+                "failed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Search PDF documents",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/{id}": {
+      "get": {
+        "description": "Get metadata for a single PDF document.",
+        "operationId": "getDocument",
+        "parameters": [
+          {
+            "description": "PDF document asset ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get PDF document metadata",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/{id}/pages": {
+      "get": {
+        "description": "Get all indexed pages for a PDF document.",
+        "operationId": "getPages",
+        "parameters": [
+          {
+            "description": "PDF document asset ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get PDF pages",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/{id}/pages/{pageNumber}": {
+      "get": {
+        "description": "Get one indexed page for a PDF document.",
+        "operationId": "getPage",
+        "parameters": [
+          {
+            "description": "PDF document asset ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number",
+            "in": "path",
+            "name": "pageNumber",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get PDF page",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/{id}/reprocess": {
+      "post": {
+        "description": "Queue PDF text extraction and OCR processing for a specific document again.",
+        "operationId": "reprocessDocument",
+        "parameters": [
+          {
+            "description": "PDF document asset ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Reprocess a PDF document",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.update",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/documents/{id}/search": {
+      "get": {
+        "description": "Search indexed page text for a specific PDF and return snippets per matching page.",
+        "operationId": "searchInDocument",
+        "parameters": [
+          {
+            "description": "PDF document asset ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search phrase",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Max matched pages to return",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Search inside a PDF document",
+        "tags": [
+          "Documents"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.5.6"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.5.6"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Alpha"
+      }
+    },
     "/download/archive": {
       "post": {
         "description": "Download a ZIP archive containing the specified assets. The assets must have been previously requested via the \"getDownloadInfo\" endpoint.",
@@ -7453,6 +8730,133 @@
         ],
         "x-immich-permission": "duplicate.delete",
         "x-immich-state": "Stable"
+      }
+    },
+    "/external-ocr/assets/{id}/failure": {
+      "put": {
+        "description": "Store failure details from external OCR processing.",
+        "operationId": "reportFailure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalOcrFailureDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Report external OCR failure",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.6.0"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.6.0"
+          }
+        ],
+        "x-immich-permission": "asset.update",
+        "x-immich-state": "Alpha"
+      }
+    },
+    "/external-ocr/assets/{id}/result": {
+      "put": {
+        "description": "Write external OCR result and searchable text through Immich repositories.",
+        "operationId": "writeResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalOcrResultDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalOcrWriteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Write external OCR result",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v2.6.0"
+          },
+          {
+            "state": "Alpha",
+            "version": "v2.6.0"
+          }
+        ],
+        "x-immich-permission": "asset.update",
+        "x-immich-state": "Alpha"
       }
     },
     "/faces": {
@@ -10973,6 +12377,72 @@
         "x-immich-state": "Stable"
       }
     },
+    "/people/recently-matched": {
+      "get": {
+        "description": "Retrieve the most recent face-recognition matches across all of the user's people, one item per asset-person pair, newest first.",
+        "operationId": "getRecentlyMatched",
+        "parameters": [
+          {
+            "description": "Number of items to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentlyMatchedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get recently matched faces",
+        "tags": [
+          "People"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.3.0"
+          }
+        ],
+        "x-immich-permission": "person.read"
+      }
+    },
     "/people/users": {
       "delete": {
         "description": "Remove user access to people",
@@ -11366,6 +12836,90 @@
         "x-immich-state": "Stable"
       }
     },
+    "/people/{id}/assets": {
+      "get": {
+        "description": "Retrieve a paginated list of a person's assets sorted by face recognition time.",
+        "operationId": "getPersonAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Items per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Sort direction by recognition time",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAssetsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get person assets",
+        "tags": [
+          "People"
+        ],
+        "x-immich-permission": "person.read"
+      }
+    },
     "/people/{id}/merge": {
       "post": {
         "deprecated": true,
@@ -11642,6 +13196,717 @@
         ],
         "x-immich-permission": "person.read",
         "x-immich-state": "Stable"
+      }
+    },
+    "/place-profiles": {
+      "get": {
+        "description": "List the authenticated user place profiles, newest activity first.",
+        "operationId": "getPlaceProfiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List place profiles",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "post": {
+        "description": "Curate photos of one physical place and derive a searchable fingerprint from them.",
+        "operationId": "createPlaceProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}": {
+      "delete": {
+        "description": "Delete a place profile. The exemplar photos themselves are not touched.",
+        "operationId": "deletePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Delete a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      },
+      "get": {
+        "description": "Retrieve one place profile with its descriptor status and exemplar stats.",
+        "operationId": "getPlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "put": {
+        "description": "Rename a place profile or set/clear its map pin.",
+        "operationId": "updatePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Update a place profile",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/apply-location": {
+      "post": {
+        "description": "Write the place pin coordinates to matched photos that have no location, recorded with provenance so it can be removed later.",
+        "operationId": "applyPlaceProfileLocation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileAssetIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceApplyLocationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Apply the place pin to matched photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/assets": {
+      "get": {
+        "description": "List the photos that define this place profile, in membership order.",
+        "operationId": "getPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List exemplar photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "post": {
+        "description": "Add photos to a place profile; the fingerprint is refreshed.",
+        "operationId": "addPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceProfileAssetsAddDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Add exemplar photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/assets/{assetId}": {
+      "delete": {
+        "description": "Remove one photo from a place profile; the fingerprint is refreshed.",
+        "operationId": "removePlaceProfileAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Remove an exemplar photo",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/dismiss": {
+      "post": {
+        "description": "Mark matched photos as \"not this place\"; they are excluded from every later search of this profile.",
+        "operationId": "dismissPlaceProfileAssets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceDismissDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Dismiss matched photos",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/dismissals/{assetId}": {
+      "delete": {
+        "description": "Remove a dismissal so the photo can appear in searches again.",
+        "operationId": "undismissPlaceProfileAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Un-dismiss a photo",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/regenerate": {
+      "post": {
+        "description": "Queue a fresh fingerprint generation for this place profile.",
+        "operationId": "regeneratePlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Regenerate the place descriptor",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/place-profiles/{id}/search": {
+      "post": {
+        "description": "Find other photos of the same place using the profile fingerprint: a centroid of the exemplar photo embeddings, fused with the LLM place descriptor when one is ready.",
+        "operationId": "searchPlaceProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceSearchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceSearchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Search photos of this place",
+        "tags": [
+          "Place profiles"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/plugins": {
@@ -12328,6 +14593,101 @@
         "x-immich-state": "Alpha"
       }
     },
+    "/search/ai-interpret": {
+      "post": {
+        "description": "Search assets by the AI interpretation of their contents. Results are fused from a dense semantic branch and a lexical keyword branch.",
+        "operationId": "searchAiInterpret",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiInterpretSearchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiInterpretSearchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "AI interpretation search",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.2.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/search/cameras": {
+      "get": {
+        "description": "Retrieve a list of assets with each asset belonging to a different camera make. This endpoint is used on the cameras page to show a single thumbnail for each camera brand the user has assets from.",
+        "operationId": "getAssetsByCameraMake",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retrieve assets by camera make",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.4.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
     "/search/cities": {
       "get": {
         "description": "Retrieve a list of assets with each asset belonging to a different city. This endpoint is used on the places pages to show a single thumbnail for each city the user has assets in.",
@@ -12432,6 +14792,60 @@
         ],
         "x-immich-permission": "asset.read",
         "x-immich-state": "Stable"
+      }
+    },
+    "/search/explore/cameras": {
+      "get": {
+        "description": "Retrieve explore data for a specific camera make, with a single sample asset for each camera model of that make.",
+        "operationId": "getExploreCameras",
+        "parameters": [
+          {
+            "description": "Filter by camera make",
+            "in": "query",
+            "name": "make",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SearchExploreResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retrieve camera models for explore",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.4.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/search/large-assets": {
@@ -12565,6 +14979,31 @@
               "format": "date-time",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
               "type": "string"
+            },
+            "x-immich-history": [
+              {
+                "state": "Added",
+                "version": "v1"
+              },
+              {
+                "state": "Stable",
+                "version": "v2"
+              },
+              {
+                "state": "Deprecated",
+                "version": "v3.2.0"
+              }
+            ],
+            "x-immich-state": "Deprecated"
+          },
+          {
+            "deprecated": true,
+            "description": "Filter by presence of a completed AI image interpretation",
+            "in": "query",
+            "name": "hasAiInterpretation",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             },
             "x-immich-history": [
               {
@@ -13825,6 +16264,171 @@
         ],
         "x-immich-permission": "asset.read",
         "x-immich-state": "Stable"
+      }
+    },
+    "/search/transcription": {
+      "post": {
+        "description": "Search videos by words spoken in their audio. Exact phrases outrank exact all-token matches, which outrank spelling variants; timestamps are segment starts, not word-aligned.",
+        "operationId": "searchTranscription",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptionSearchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionSearchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Transcription search",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/search/transcription/frame/{assetId}/{passageId}": {
+      "get": {
+        "description": "Decodes (and privately caches) the frame at the selected passage start. Identity is server-resolved from the opaque passage id; access is enforced on every response, including cached ones.",
+        "operationId": "getMatchFrame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "passageId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Matching frame for a Transcription result",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/search/transcription/moments": {
+      "post": {
+        "description": "Paginated additional matching moments for one video and query, with the same access rules as the search itself.",
+        "operationId": "searchMoments",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptionMomentsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionMomentsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Transcription additional moments",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.5.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/server/about": {
@@ -19953,6 +22557,10 @@
       "name": "Download"
     },
     {
+      "description": "Endpoints for indexing, searching, and browsing uploaded PDF documents.",
+      "name": "Documents"
+    },
+    {
       "description": "Endpoints for managing and identifying duplicate assets.",
       "name": "Duplicates"
     },
@@ -20003,6 +22611,10 @@
     {
       "description": "A person is a collection of faces, which can be favorited and named. A person can also be merged into another person. People are automatically created via the face recognition job.",
       "name": "People"
+    },
+    {
+      "description": "A place profile is a curated set of photos of one physical place with a searchable fingerprint (embedding centroid + LLM place descriptor) for finding other photos of that place.",
+      "name": "Place profiles"
     },
     {
       "description": "A plugin is an installed module that makes filters and actions available for the workflow feature.",
@@ -20366,6 +22978,9 @@
           "theme": {
             "$ref": "#/components/schemas/AdminConfigThemeDto"
           },
+          "transcriptionSearch": {
+            "$ref": "#/components/schemas/AdminConfigTranscriptionSearchDto"
+          },
           "trash": {
             "$ref": "#/components/schemas/AdminConfigTrashDto"
           },
@@ -20398,6 +23013,7 @@
           "storageTemplate",
           "templates",
           "theme",
+          "transcriptionSearch",
           "trash",
           "upload",
           "user"
@@ -20416,11 +23032,39 @@
             "maximum": 0.1,
             "minimum": 0.001,
             "type": "number"
+          },
+          "ocrVeto": {
+            "description": "Exclude duplicate candidates whose OCR text differs materially from the source asset",
+            "type": "boolean"
+          },
+          "ocrVetoMaxTokenDiff": {
+            "description": "Maximum OCR token-bag symmetric difference before a duplicate candidate is vetoed",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pdfVeto": {
+            "description": "Exclude duplicate PDF candidates whose page count or whole-document text differs from the source asset",
+            "type": "boolean"
+          },
+          "pdfVetoMaxTokenDiff": {
+            "description": "Maximum whole-document PDF text token-bag symmetric difference before a candidate is vetoed",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "videoNearDup": {
+            "$ref": "#/components/schemas/AdminConfigVideoNearDupDto"
           }
         },
         "required": [
           "enabled",
-          "maxDistance"
+          "maxDistance",
+          "ocrVeto",
+          "ocrVetoMaxTokenDiff",
+          "pdfVeto",
+          "pdfVetoMaxTokenDiff",
+          "videoNearDup"
         ],
         "type": "object"
       },
@@ -20599,12 +23243,22 @@
             "description": "Whether the task is enabled",
             "type": "boolean"
           },
+          "importNamesFromOtherAccounts": {
+            "description": "Import person names from other accounts in the same recognition cluster",
+            "type": "boolean"
+          },
           "maxDistance": {
             "description": "Maximum distance threshold for face recognition",
             "format": "double",
             "maximum": 2,
             "minimum": 0.1,
             "type": "number"
+          },
+          "minFaceSize": {
+            "description": "Minimum bounding box pixel dimension for face recognition",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
           },
           "minFaces": {
             "description": "Minimum number of faces required for recognition",
@@ -20619,17 +23273,31 @@
             "minimum": 0.1,
             "type": "number"
           },
+          "minVerifyScore": {
+            "description": "Minimum detector score when each face is re-checked on a standard crop around it (0 disables the re-check)",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
           "modelName": {
             "description": "Name of the model to use",
             "type": "string"
+          },
+          "tiling": {
+            "$ref": "#/components/schemas/AdminConfigTilingDto"
           }
         },
         "required": [
           "enabled",
+          "importNamesFromOtherAccounts",
           "maxDistance",
+          "minFaceSize",
           "minFaces",
           "minScore",
-          "modelName"
+          "minVerifyScore",
+          "modelName",
+          "tiling"
         ],
         "type": "object"
       },
@@ -20876,6 +23544,9 @@
           "ocr": {
             "$ref": "#/components/schemas/AdminConfigJobSettingsDto"
           },
+          "pdfProcessing": {
+            "$ref": "#/components/schemas/AdminConfigJobSettingsDto"
+          },
           "search": {
             "$ref": "#/components/schemas/AdminConfigJobSettingsDto"
           },
@@ -20905,6 +23576,7 @@
           "migration",
           "notifications",
           "ocr",
+          "pdfProcessing",
           "search",
           "sidecar",
           "smartSearch",
@@ -21533,6 +24205,144 @@
         ],
         "type": "object"
       },
+      "AdminConfigTilingDto": {
+        "properties": {
+          "enabled": {
+            "description": "Enable tiled face detection for large/group photos",
+            "type": "boolean"
+          },
+          "maxTiles": {
+            "description": "Maximum number of tiles before downscaling",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tileOverlap": {
+            "description": "Overlap ratio between adjacent tiles",
+            "format": "double",
+            "maximum": 0.9,
+            "minimum": 0,
+            "type": "number"
+          },
+          "tileSize": {
+            "description": "Tile size in pixels for tiled detection",
+            "maximum": 9007199254740991,
+            "minimum": 128,
+            "type": "integer"
+          },
+          "triggers": {
+            "$ref": "#/components/schemas/AdminConfigTilingTriggersDto"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxTiles",
+          "tileOverlap",
+          "tileSize",
+          "triggers"
+        ],
+        "type": "object"
+      },
+      "AdminConfigTilingMinDimWithFacesDto": {
+        "properties": {
+          "dim": {
+            "description": "Minimum original image dimension to consider tiling",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "faces": {
+            "description": "Minimum pass-1 face count when original dim threshold is met",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dim",
+          "faces"
+        ],
+        "type": "object"
+      },
+      "AdminConfigTilingTriggersDto": {
+        "properties": {
+          "minDimWithFaces": {
+            "$ref": "#/components/schemas/AdminConfigTilingMinDimWithFacesDto"
+          },
+          "minPass1Faces": {
+            "description": "Minimum pass-1 face count to trigger tiling",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minDimWithFaces",
+          "minPass1Faces"
+        ],
+        "type": "object"
+      },
+      "AdminConfigTranscriptionSearchDto": {
+        "properties": {
+          "additionalMoments": {
+            "description": "Additional matching moments returned per video",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "coverageWeight": {
+            "description": "Token coverage weight",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "fuzzyThreshold": {
+            "description": "Strict-word similarity threshold for spelling fallback",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "minimumCoverage": {
+            "description": "Minimum query-token coverage",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 1,
+            "type": "number"
+          },
+          "minimumFuzzyLength": {
+            "description": "Minimum query-token length for fuzzy matching",
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "proximityWeight": {
+            "description": "Proximity weight",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "similarityWeight": {
+            "description": "Spelling similarity weight",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "additionalMoments",
+          "coverageWeight",
+          "fuzzyThreshold",
+          "minimumCoverage",
+          "minimumFuzzyLength",
+          "proximityWeight",
+          "similarityWeight"
+        ],
+        "type": "object"
+      },
       "AdminConfigTrashDto": {
         "properties": {
           "days": {
@@ -21617,6 +24427,41 @@
         ],
         "type": "object"
       },
+      "AdminConfigVideoNearDupDto": {
+        "properties": {
+          "durationRelTol": {
+            "description": "Relative duration tolerance as a fraction of the longer video",
+            "format": "double",
+            "maximum": 0.5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "enabled": {
+            "description": "Group near-duplicate videos via frame, audio, and metadata fingerprints when CLIP preview similarity finds none",
+            "type": "boolean"
+          },
+          "groupThreshold": {
+            "description": "Minimum composite similarity before two videos are grouped as near-duplicates",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "maxDurationDeltaMs": {
+            "description": "Absolute duration tolerance in milliseconds for video near-duplicate candidates",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "durationRelTol",
+          "enabled",
+          "groupThreshold",
+          "maxDurationDeltaMs"
+        ],
+        "type": "object"
+      },
       "AdminOnboardingUpdateDto": {
         "properties": {
           "isOnboarded": {
@@ -21626,6 +24471,205 @@
         },
         "required": [
           "isOnboarded"
+        ],
+        "type": "object"
+      },
+      "AiInterpretSearchDto": {
+        "properties": {
+          "city": {
+            "description": "Filter by city name (null = no city)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "description": "Filter by country name (null = no country)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasAiInterpretation": {
+            "description": "Filter by presence of a completed AI interpretation",
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "description": "Filter by favorite status",
+            "type": "boolean"
+          },
+          "isNotInAlbum": {
+            "description": "Filter assets not in any album",
+            "type": "boolean"
+          },
+          "lensModel": {
+            "description": "Filter by lens model (null = no lens)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "make": {
+            "description": "Filter by camera make (null = no make)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "Filter by camera model (null = no model)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "description": "Page number",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "personIds": {
+            "description": "Filter by person IDs (all must match)",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "q": {
+            "description": "Natural language query against AI interpretations",
+            "minLength": 1,
+            "type": "string"
+          },
+          "rating": {
+            "description": "Filter by rating (null = unrated)",
+            "maximum": 5,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size": {
+            "default": 100,
+            "description": "Number of results to return",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "state": {
+            "description": "Filter by state/province name (null = no state)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tagIds": {
+            "description": "Filter by tag IDs (all must match; null = untagged)",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "takenAfter": {
+            "description": "Filter by taken date (after)",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "takenBefore": {
+            "description": "Filter by taken date (before)",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetTypeEnum",
+            "description": "Filter by asset type"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/AssetVisibility",
+            "description": "Filter by visibility"
+          },
+          "withStacked": {
+            "description": "Include stacked assets",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
+      "AiInterpretSearchItemDto": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetResponseDto"
+          },
+          "branch": {
+            "description": "Search branch that contributed the best rank for this result",
+            "enum": [
+              "dense",
+              "lexical",
+              "exact"
+            ],
+            "type": "string"
+          },
+          "score": {
+            "description": "Reciprocal rank fusion score of this result",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset",
+          "branch",
+          "score"
+        ],
+        "type": "object"
+      },
+      "AiInterpretSearchResponseDto": {
+        "properties": {
+          "count": {
+            "description": "Number of results on this page",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AiInterpretSearchItemDto"
+            },
+            "type": "array"
+          },
+          "nextPage": {
+            "description": "Next page number, if more results are available",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "Total number of fused results in the current window",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "items",
+          "nextPage",
+          "total"
         ],
         "type": "object"
       },
@@ -22832,9 +25876,14 @@
       "AssetJobName": {
         "description": "Job name",
         "enum": [
+          "scan-video-faces",
           "refresh-faces",
           "refresh-metadata",
           "regenerate-thumbnail",
+          "interpret-image",
+          "interpret-image-public",
+          "geo-guess",
+          "caption-video",
           "transcode-video"
         ],
         "type": "string"
@@ -23560,6 +26609,40 @@
         ],
         "type": "string"
       },
+      "AudioStreamResponseDto": {
+        "description": "Audio stream metadata",
+        "properties": {
+          "bitrate": {
+            "default": null,
+            "description": "Audio bitrate in bits per second",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "codecName": {
+            "default": null,
+            "description": "Audio codec name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile": {
+            "default": null,
+            "description": "Audio codec profile number",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "AuthCodeCreateDto": {
         "properties": {
           "codeChallenge": {
@@ -23637,6 +26720,34 @@
           "password",
           "pinCode"
         ],
+        "type": "object"
+      },
+      "AvMetadataResponseDto": {
+        "description": "Audio/video stream metadata probed from the original file",
+        "properties": {
+          "audioStream": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AudioStreamResponseDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "videoStream": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoStreamResponseDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
         "type": "object"
       },
       "AvatarUpdate": {
@@ -24549,9 +27660,27 @@
       "ExifResponseDto": {
         "description": "EXIF response",
         "properties": {
+          "bitsPerSample": {
+            "default": null,
+            "description": "Bits per sample",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "city": {
             "default": null,
             "description": "City name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colorspace": {
+            "default": null,
+            "description": "Color space",
             "type": [
               "string",
               "null"
@@ -24638,6 +27767,15 @@
               "null"
             ]
           },
+          "fps": {
+            "default": null,
+            "description": "Frame rate in frames per second",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "iso": {
             "default": null,
             "description": "ISO sensitivity",
@@ -24707,6 +27845,14 @@
               "null"
             ]
           },
+          "profileDescription": {
+            "default": null,
+            "description": "Color profile description",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "projectionType": {
             "default": null,
             "description": "Projection type",
@@ -24742,6 +27888,215 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ExternalOcrFailureDto": {
+        "properties": {
+          "provider": {
+            "description": "External OCR provider identifier",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Failure reason",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "retriable": {
+            "description": "Whether the failure is retriable",
+            "type": "boolean"
+          },
+          "retryCount": {
+            "description": "Number of retries attempted",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "reason",
+          "retriable",
+          "retryCount"
+        ],
+        "type": "object"
+      },
+      "ExternalOcrLineDto": {
+        "properties": {
+          "boxScore": {
+            "description": "Detection confidence",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "text": {
+            "description": "Recognized text",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "textScore": {
+            "description": "Text recognition confidence",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x1": {
+            "description": "Bounding box x1",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x2": {
+            "description": "Bounding box x2",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x3": {
+            "description": "Bounding box x3",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x4": {
+            "description": "Bounding box x4",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y1": {
+            "description": "Bounding box y1",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y2": {
+            "description": "Bounding box y2",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y3": {
+            "description": "Bounding box y3",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y4": {
+            "description": "Bounding box y4",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "boxScore",
+          "text",
+          "textScore",
+          "x1",
+          "x2",
+          "x3",
+          "x4",
+          "y1",
+          "y2",
+          "y3",
+          "y4"
+        ],
+        "type": "object"
+      },
+      "ExternalOcrResultDto": {
+        "properties": {
+          "language": {
+            "description": "Language hint",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "lines": {
+            "description": "OCR result lines",
+            "items": {
+              "$ref": "#/components/schemas/ExternalOcrLineDto"
+            },
+            "maxItems": 10000,
+            "type": "array"
+          },
+          "mode": {
+            "description": "OCR write mode",
+            "enum": [
+              "replace",
+              "merge"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "Model family/name",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "modelRevision": {
+            "description": "Model revision for reprocessing control",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "processedAt": {
+            "description": "External OCR completion timestamp (ISO 8601)",
+            "type": "string"
+          },
+          "provider": {
+            "description": "External OCR provider identifier",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "searchText": {
+            "description": "Pre-tokenized search text",
+            "maxLength": 1000000,
+            "type": "string"
+          },
+          "sourceChecksum": {
+            "description": "SHA256 of original source bytes",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "mode",
+          "model",
+          "modelRevision",
+          "processedAt",
+          "provider",
+          "sourceChecksum"
+        ],
+        "type": "object"
+      },
+      "ExternalOcrWriteResponseDto": {
+        "properties": {
+          "searchTextLength": {
+            "description": "Length of generated search text",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "written": {
+            "description": "Number of records written",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "searchTextLength",
+          "written"
+        ],
         "type": "object"
       },
       "FaceDto": {
@@ -24973,8 +28328,11 @@
         "enum": [
           "AssetDelete",
           "AssetDeleteCheck",
+          "AssetVideoFaceScan",
           "AssetDetectFacesQueueAll",
           "AssetDetectFaces",
+          "FaceRecheckQueueAll",
+          "FaceRecheck",
           "AssetDetectDuplicatesQueueAll",
           "AssetDetectDuplicates",
           "AssetEditThumbnailGeneration",
@@ -24986,6 +28344,23 @@
           "AssetFileMigration",
           "AssetGenerateThumbnailsQueueAll",
           "AssetGenerateThumbnails",
+          "AssetInterpretImage",
+          "AssetInterpretImagePublic",
+          "AssetInterpretationReconcile",
+          "AssetGeolocate",
+          "AssetGeoGuess",
+          "AssetGeolocationQueueAll",
+          "PlacePatternGenerate",
+          "AssetOrientationSuggestion",
+          "AssetOrientationSuggestionQueueAll",
+          "AiInterpretSearchSync",
+          "AiInterpretSearchReconcile",
+          "AssetCaptionVideo",
+          "AssetTranscribeVideo",
+          "TranscriptionReconcile",
+          "VoiceIsolationBackfill",
+          "TranscriptIndexSync",
+          "TranscriptIndexReconcile",
           "AssetUploadCleanup",
           "AssetUploadCleanupQueueAll",
           "AuditTableCleanup",
@@ -24993,6 +28368,7 @@
           "DatabaseBackup",
           "FacialRecognitionQueueAll",
           "FacialRecognition",
+          "VideoFaceRematch",
           "FileDelete",
           "FileMigrationQueueAll",
           "LibraryDeleteCheck",
@@ -25016,6 +28392,7 @@
           "PersonGenerateThumbnail",
           "SessionCleanup",
           "SendMail",
+          "SendAiInterpretationDiscordAlert",
           "SendApprise",
           "SidecarQueueAll",
           "SidecarCheck",
@@ -25028,6 +28405,8 @@
           "VersionCheck",
           "OcrQueueAll",
           "Ocr",
+          "PdfProcessQueueAll",
+          "PdfProcess",
           "WorkflowAssetTrigger",
           "IntegrityUntrackedFilesQueueAll",
           "IntegrityUntrackedFiles",
@@ -25402,6 +28781,7 @@
         "description": "Manual job name",
         "enum": [
           "person-cleanup",
+          "face-recheck",
           "tag-cleanup",
           "user-cleanup",
           "memory-cleanup",
@@ -26014,6 +29394,26 @@
                 "version": "v3.2.0"
               }
             ]
+          },
+          "hasAiInterpretation": {
+            "deprecated": true,
+            "description": "Filter by presence of a completed AI image interpretation",
+            "type": "boolean",
+            "x-immich-history": [
+              {
+                "state": "Added",
+                "version": "v1"
+              },
+              {
+                "state": "Stable",
+                "version": "v2"
+              },
+              {
+                "state": "Deprecated",
+                "version": "v3.2.0"
+              }
+            ],
+            "x-immich-state": "Deprecated"
           },
           "id": {
             "deprecated": true,
@@ -27828,6 +31228,252 @@
         ],
         "type": "string"
       },
+      "PersonAssetsResponseDto": {
+        "properties": {
+          "assets": {
+            "description": "Assets sorted by recognition time",
+            "items": {
+              "properties": {
+                "checksum": {
+                  "description": "Base64 encoded SHA1 hash",
+                  "type": "string"
+                },
+                "createdAt": {
+                  "description": "The UTC timestamp when the asset was originally uploaded to Immich.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "duplicateId": {
+                  "description": "Duplicate group ID",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "duration": {
+                  "description": "Video/gif duration in milliseconds (null for static images)",
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "exifInfo": {
+                  "$ref": "#/components/schemas/ExifResponseDto"
+                },
+                "fileCreatedAt": {
+                  "description": "The actual UTC timestamp when the file was created/captured, preserving timezone information. This is the authoritative timestamp for chronological sorting within timeline groups. Combined with timezone data, this can be used to determine the exact moment the photo was taken.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "fileModifiedAt": {
+                  "description": "The UTC timestamp when the file was last modified on the filesystem. This reflects the last time the physical file was changed, which may be different from when the photo was originally taken.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "hasMetadata": {
+                  "description": "Whether asset has metadata",
+                  "type": "boolean"
+                },
+                "height": {
+                  "description": "Asset height",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "Asset ID",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                  "type": "string"
+                },
+                "isArchived": {
+                  "description": "Is archived",
+                  "type": "boolean"
+                },
+                "isEdited": {
+                  "description": "Is edited",
+                  "type": "boolean",
+                  "x-immich-history": [
+                    {
+                      "state": "Added",
+                      "version": "v2.5.0"
+                    },
+                    {
+                      "state": "Beta",
+                      "version": "v2.5.0"
+                    }
+                  ],
+                  "x-immich-state": "Beta"
+                },
+                "isFavorite": {
+                  "description": "Is favorite",
+                  "type": "boolean"
+                },
+                "isOffline": {
+                  "description": "Is offline",
+                  "type": "boolean"
+                },
+                "isTrashed": {
+                  "description": "Is trashed",
+                  "type": "boolean"
+                },
+                "libraryId": {
+                  "description": "Library ID",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-immich-history": [
+                    {
+                      "state": "Added",
+                      "version": "v1"
+                    },
+                    {
+                      "state": "Deprecated",
+                      "version": "v1"
+                    }
+                  ],
+                  "x-immich-state": "Deprecated"
+                },
+                "livePhotoVideoId": {
+                  "description": "Live photo video ID",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "localDateTime": {
+                  "description": "The local date and time when the photo/video was taken, derived from EXIF metadata. This represents the photographer's local time regardless of timezone, stored as a timezone-agnostic timestamp. Used for timeline grouping by \"local\" days and months.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "originalFileName": {
+                  "description": "Original file name",
+                  "type": "string"
+                },
+                "originalMimeType": {
+                  "description": "Original MIME type",
+                  "type": "string"
+                },
+                "originalPath": {
+                  "description": "Original file path",
+                  "type": "string"
+                },
+                "owner": {
+                  "$ref": "#/components/schemas/UserResponseDto"
+                },
+                "ownerId": {
+                  "description": "Owner user ID",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                  "type": "string"
+                },
+                "people": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonResponseDto"
+                  },
+                  "type": "array"
+                },
+                "recognizedAt": {
+                  "description": "When the face was matched to this person",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "stack": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssetStackResponseDto"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "tags": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagResponseDto"
+                  },
+                  "type": "array"
+                },
+                "thumbhash": {
+                  "description": "Thumbhash for thumbnail generation (base64) also used as the c query param for thumbnail cache busting.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "$ref": "#/components/schemas/AssetTypeEnum"
+                },
+                "updatedAt": {
+                  "description": "The UTC timestamp when the asset record was last updated in the database. This is automatically maintained by the database and reflects when any field in the asset was last modified.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "visibility": {
+                  "$ref": "#/components/schemas/AssetVisibility"
+                },
+                "width": {
+                  "description": "Asset width",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "checksum",
+                "createdAt",
+                "duration",
+                "fileCreatedAt",
+                "fileModifiedAt",
+                "hasMetadata",
+                "height",
+                "id",
+                "isArchived",
+                "isEdited",
+                "isFavorite",
+                "isOffline",
+                "isTrashed",
+                "localDateTime",
+                "originalFileName",
+                "originalPath",
+                "ownerId",
+                "recognizedAt",
+                "thumbhash",
+                "type",
+                "updatedAt",
+                "visibility",
+                "width"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total number of assets",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assets",
+          "total"
+        ],
+        "type": "object"
+      },
       "PersonCreateDto": {
         "properties": {
           "birthDate": {
@@ -28274,6 +31920,349 @@
         },
         "required": [
           "pinCode"
+        ],
+        "type": "object"
+      },
+      "PlaceApplyLocationResponseDto": {
+        "properties": {
+          "applied": {
+            "description": "Assets that received the pin",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Assets skipped (already had coordinates, not visible, or pinned)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "PlaceDismissDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Matched assets to dismiss as \"not this place\"",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileAssetIdsDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Matched assets to write the place pin onto",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileAssetsAddDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Additional exemplar photo IDs",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileCreateDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Exemplar photo IDs, all of the same place",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          },
+          "name": {
+            "description": "Place name",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetIds",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileResponseDto": {
+        "properties": {
+          "coherence": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "descriptorError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptorKeywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "descriptorMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vision",
+                  "text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descriptorStale": {
+            "type": "boolean"
+          },
+          "descriptorStatus": {
+            "enum": [
+              "none",
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "descriptorText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exemplarCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "latitude": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "pinSource": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manual",
+                  "exemplars"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coherence",
+          "createdAt",
+          "descriptorError",
+          "descriptorKeywords",
+          "descriptorMode",
+          "descriptorStale",
+          "descriptorStatus",
+          "descriptorText",
+          "exemplarCount",
+          "id",
+          "latitude",
+          "longitude",
+          "name",
+          "ownerId",
+          "pinSource",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PlaceProfileUpdateDto": {
+        "properties": {
+          "latitude": {
+            "description": "Place pin; null clears it",
+            "format": "double",
+            "maximum": 90,
+            "minimum": -90,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "description": "Place pin; null clears it",
+            "format": "double",
+            "maximum": 180,
+            "minimum": -180,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PlaceSearchBranch": {
+        "enum": [
+          "centroid",
+          "descriptor",
+          "interpret"
+        ],
+        "type": "string"
+      },
+      "PlaceSearchDto": {
+        "properties": {
+          "includeExemplars": {
+            "description": "Also return the profile exemplar photos",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "Page number (default 1)",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "size": {
+            "description": "Page size (default 100)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PlaceSearchItemDto": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetResponseDto"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceSearchBranch"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "Weighted RRF score across branches",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset",
+          "branches",
+          "score"
+        ],
+        "type": "object"
+      },
+      "PlaceSearchResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceSearchItemDto"
+            },
+            "type": "array"
+          },
+          "nextPage": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextPage"
         ],
         "type": "object"
       },
@@ -28766,9 +32755,20 @@
           "notifications",
           "backupDatabase",
           "ocr",
+          "pdfProcessing",
           "workflow",
           "integrityCheck",
-          "editor"
+          "editor",
+          "imageInterpretation",
+          "imageInterpretationPublic",
+          "orientationSuggestion",
+          "aiInterpretSearch",
+          "videoFaceScan",
+          "videoCaptioning",
+          "videoTranscription",
+          "transcriptIndexSync",
+          "aiGeolocation",
+          "placeProfile"
         ],
         "type": "string"
       },
@@ -28900,6 +32900,12 @@
       },
       "QueuesResponseLegacyDto": {
         "properties": {
+          "aiGeolocation": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "aiInterpretSearch": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
           "backgroundTask": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
@@ -28916,6 +32922,12 @@
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
           "facialRecognition": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "imageInterpretation": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "imageInterpretationPublic": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
           "integrityCheck": {
@@ -28936,6 +32948,15 @@
           "ocr": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
+          "orientationSuggestion": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "pdfProcessing": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "placeProfile": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
           "search": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
@@ -28951,7 +32972,19 @@
           "thumbnailGeneration": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
+          "transcriptIndexSync": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "videoCaptioning": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
           "videoConversion": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "videoFaceScan": {
+            "$ref": "#/components/schemas/QueueResponseLegacyDto"
+          },
+          "videoTranscription": {
             "$ref": "#/components/schemas/QueueResponseLegacyDto"
           },
           "workflow": {
@@ -28959,24 +32992,35 @@
           }
         },
         "required": [
+          "aiGeolocation",
+          "aiInterpretSearch",
           "backgroundTask",
           "backupDatabase",
           "duplicateDetection",
           "editor",
           "faceDetection",
           "facialRecognition",
+          "imageInterpretation",
+          "imageInterpretationPublic",
           "integrityCheck",
           "library",
           "metadataExtraction",
           "migration",
           "notifications",
           "ocr",
+          "orientationSuggestion",
+          "pdfProcessing",
+          "placeProfile",
           "search",
           "sidecar",
           "smartSearch",
           "storageTemplateMigration",
           "thumbnailGeneration",
+          "transcriptIndexSync",
+          "videoCaptioning",
           "videoConversion",
+          "videoFaceScan",
+          "videoTranscription",
           "workflow"
         ],
         "type": "object"
@@ -29108,6 +33152,26 @@
                 "version": "v3.2.0"
               }
             ]
+          },
+          "hasAiInterpretation": {
+            "deprecated": true,
+            "description": "Filter by presence of a completed AI image interpretation",
+            "type": "boolean",
+            "x-immich-history": [
+              {
+                "state": "Added",
+                "version": "v1"
+              },
+              {
+                "state": "Stable",
+                "version": "v2"
+              },
+              {
+                "state": "Deprecated",
+                "version": "v3.2.0"
+              }
+            ],
+            "x-immich-state": "Deprecated"
           },
           "isEncoded": {
             "deprecated": true,
@@ -29710,6 +33774,60 @@
         },
         "type": "object"
       },
+      "RecentlyMatchedItemDto": {
+        "properties": {
+          "assetId": {
+            "description": "Asset ID of the matched face",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "personId": {
+            "description": "Person ID the face was matched to",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "personName": {
+            "description": "Person name, empty when the person is unnamed",
+            "type": "string"
+          },
+          "recognizedAt": {
+            "description": "When this asset-person pair was last matched by recognition",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "personId",
+          "personName",
+          "recognizedAt"
+        ],
+        "type": "object"
+      },
+      "RecentlyMatchedResponseDto": {
+        "properties": {
+          "items": {
+            "description": "Asset-person pairs ordered by recognition recency",
+            "items": {
+              "$ref": "#/components/schemas/RecentlyMatchedItemDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total number of recent asset-person pairs",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "ReleaseChannel": {
         "description": "Release channel",
         "enum": [
@@ -29790,6 +33908,32 @@
         ],
         "type": "object"
       },
+      "ReviewGeoGuessDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "accept",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "maximum": 5,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runKey": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "index",
+          "runKey"
+        ],
+        "type": "object"
+      },
       "RotateParameters": {
         "properties": {
           "angle": {
@@ -29801,6 +33945,101 @@
         },
         "required": [
           "angle"
+        ],
+        "type": "object"
+      },
+      "RotationSuggestionApplyDto": {
+        "$ref": "#/components/schemas/RotationSuggestionDismissDto"
+      },
+      "RotationSuggestionDismissDto": {
+        "default": {},
+        "properties": {
+          "runKey": {
+            "description": "Target a specific run; defaults to the latest run",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RotationSuggestionListResponseDto": {
+        "items": {
+          "$ref": "#/components/schemas/RotationSuggestionResponseDto"
+        },
+        "type": "array"
+      },
+      "RotationSuggestionResponseDto": {
+        "properties": {
+          "abstain": {
+            "type": "boolean"
+          },
+          "assetId": {
+            "description": "Asset the suggestion belongs to",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "confidence": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "model": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "predictedRotation": {
+            "description": "Suggested rotation in degrees clockwise (null when abstaining)",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "runKey": {
+            "description": "Content-hashed identity of the run",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "applied",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "fast",
+              "balanced"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "abstain",
+          "assetId",
+          "confidence",
+          "finishedAt",
+          "model",
+          "predictedRotation",
+          "runKey",
+          "startedAt",
+          "status",
+          "tier"
         ],
         "type": "object"
       },
@@ -29925,6 +34164,10 @@
           "fileSizeInBytes": {
             "$ref": "#/components/schemas/NumberFilter"
           },
+          "hasAiInterpretation": {
+            "$ref": "#/components/schemas/BoolFilter",
+            "description": "Whether any AI image interpretation has completed with a result"
+          },
           "hasAlbums": {
             "$ref": "#/components/schemas/BoolFilter"
           },
@@ -30033,6 +34276,10 @@
           },
           "fileSizeInBytes": {
             "$ref": "#/components/schemas/NumberFilter"
+          },
+          "hasAiInterpretation": {
+            "$ref": "#/components/schemas/BoolFilter",
+            "description": "Whether any AI image interpretation has completed with a result"
           },
           "hasAlbums": {
             "$ref": "#/components/schemas/BoolFilter"
@@ -30387,6 +34634,10 @@
       },
       "ServerFeaturesDto": {
         "properties": {
+          "aiInterpretSearch": {
+            "description": "Whether AI interpretation search is enabled",
+            "type": "boolean"
+          },
           "configFile": {
             "description": "Whether config file is available",
             "type": "boolean"
@@ -30447,12 +34698,17 @@
             "description": "Whether smart search is enabled",
             "type": "boolean"
           },
+          "transcriptionSearch": {
+            "description": "Whether video transcription search is enabled",
+            "type": "boolean"
+          },
           "trash": {
             "description": "Whether trash feature is enabled",
             "type": "boolean"
           }
         },
         "required": [
+          "aiInterpretSearch",
           "configFile",
           "duplicateDetection",
           "email",
@@ -30468,6 +34724,7 @@
           "search",
           "sidecar",
           "smartSearch",
+          "transcriptionSearch",
           "trash"
         ],
         "type": "object"
@@ -30476,6 +34733,13 @@
         "properties": {
           "image": {
             "description": "Supported image MIME types",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pdf": {
+            "description": "Supported PDF MIME types",
             "items": {
               "type": "string"
             },
@@ -30498,6 +34762,7 @@
         },
         "required": [
           "image",
+          "pdf",
           "sidecar",
           "video"
         ],
@@ -31398,6 +35663,26 @@
               }
             ]
           },
+          "hasAiInterpretation": {
+            "deprecated": true,
+            "description": "Filter by presence of a completed AI image interpretation",
+            "type": "boolean",
+            "x-immich-history": [
+              {
+                "state": "Added",
+                "version": "v1"
+              },
+              {
+                "state": "Stable",
+                "version": "v2"
+              },
+              {
+                "state": "Deprecated",
+                "version": "v3.2.0"
+              }
+            ],
+            "x-immich-state": "Deprecated"
+          },
           "isEncoded": {
             "deprecated": true,
             "description": "Filter by encoded status",
@@ -32183,6 +36468,26 @@
                 "version": "v3.2.0"
               }
             ]
+          },
+          "hasAiInterpretation": {
+            "deprecated": true,
+            "description": "Filter by presence of a completed AI image interpretation",
+            "type": "boolean",
+            "x-immich-history": [
+              {
+                "state": "Added",
+                "version": "v1"
+              },
+              {
+                "state": "Stable",
+                "version": "v2"
+              },
+              {
+                "state": "Deprecated",
+                "version": "v3.2.0"
+              }
+            ],
+            "x-immich-state": "Deprecated"
           },
           "isEncoded": {
             "deprecated": true,
@@ -35499,6 +39804,16 @@
       },
       "TimeBucketAssetResponseDto": {
         "properties": {
+          "aiInterpretationTitle": {
+            "description": "Array of AI interpretation titles (most recent completed run per asset, null when the asset was never interpreted)",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
           "city": {
             "description": "Array of city names extracted from EXIF GPS data",
             "items": {
@@ -35561,6 +39876,13 @@
           },
           "isImage": {
             "description": "Array indicating whether each asset is an image (false for videos)",
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array"
+          },
+          "isPdf": {
+            "description": "Array indicating whether each asset is a PDF document",
             "items": {
               "type": "boolean"
             },
@@ -35678,6 +40000,7 @@
           "id",
           "isFavorite",
           "isImage",
+          "isPdf",
           "isTrashed",
           "livePhotoVideoId",
           "localOffsetHours",
@@ -35741,6 +40064,539 @@
           "disabled"
         ],
         "type": "string"
+      },
+      "TranscriptionCoverageCounts": {
+        "properties": {
+          "complete": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "inProgress": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "indexCurrent": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "indexFailed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "indexPending": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "isolated": {
+            "properties": {
+              "effective": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stored": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "effective",
+              "stored"
+            ],
+            "type": "object"
+          },
+          "missing": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "noAudio": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "noSpeech": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "partial": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "complete",
+          "failed",
+          "inProgress",
+          "indexCurrent",
+          "indexFailed",
+          "indexPending",
+          "isolated",
+          "missing",
+          "noAudio",
+          "noSpeech",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "TranscriptionCoverageDto": {
+        "properties": {
+          "indexErrors": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "indexedVideos": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingIndex": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalVideos": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "indexErrors",
+          "indexedVideos",
+          "pendingIndex",
+          "totalVideos"
+        ],
+        "type": "object"
+      },
+      "TranscriptionMatchDto": {
+        "properties": {
+          "components": {
+            "description": "Score components (opt-in diagnostics)",
+            "properties": {
+              "coverage": {
+                "format": "double",
+                "type": "number"
+              },
+              "proximity": {
+                "format": "double",
+                "type": "number"
+              },
+              "similarity": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "coverage",
+              "proximity",
+              "similarity"
+            ],
+            "type": "object"
+          },
+          "endMs": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "firstSegment": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastSegment": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "passageId": {
+            "description": "Opaque passage id (used for moment retrieval and frame resolution)",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Source transcript content revision",
+            "type": "string"
+          },
+          "runKey": {
+            "description": "Source transcription run identity",
+            "type": "string"
+          },
+          "score": {
+            "description": "Normalized within-tier score",
+            "format": "double",
+            "type": "number"
+          },
+          "snippet": {
+            "description": "Original transcript text of the passage",
+            "type": "string"
+          },
+          "spans": {
+            "description": "Matched text spans within the snippet (never HTML)",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionSearchSpanDto"
+            },
+            "type": "array"
+          },
+          "startMs": {
+            "description": "Match moment: the start of the first matched segment (segment precision, not word alignment)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tier": {
+            "enum": [
+              "exact-phrase",
+              "exact-all",
+              "fuzzy",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "windowId": {
+            "description": "Contributing segment range (first:last)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endMs",
+          "firstSegment",
+          "lastSegment",
+          "passageId",
+          "revision",
+          "runKey",
+          "score",
+          "snippet",
+          "spans",
+          "startMs",
+          "tier",
+          "windowId"
+        ],
+        "type": "object"
+      },
+      "TranscriptionMomentsDto": {
+        "properties": {
+          "assetId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "cursor": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "size": {
+            "default": 10,
+            "description": "Moments per page",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assetId",
+          "q"
+        ],
+        "type": "object"
+      },
+      "TranscriptionMomentsResponseDto": {
+        "properties": {
+          "configVersion": {
+            "type": "string"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionMatchDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "configVersion",
+          "count",
+          "moments",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "TranscriptionReconcileResponse": {
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "type": "object"
+      },
+      "TranscriptionSearchDto": {
+        "properties": {
+          "city": {
+            "description": "Filter by city name (null = no city)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "description": "Filter by country name (null = no country)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cursor": {
+            "description": "Opaque pagination cursor from a previous page",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "explain": {
+            "description": "Include score components and scoped coverage counts (diagnostics)",
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "description": "Filter by favorite status",
+            "type": "boolean"
+          },
+          "isNotInAlbum": {
+            "description": "Filter assets not in any album",
+            "type": "boolean"
+          },
+          "lensModel": {
+            "description": "Filter by lens model (null = no lens)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "make": {
+            "description": "Filter by camera make (null = no make)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "Filter by camera model (null = no model)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personIds": {
+            "description": "Filter by person IDs (all must match)",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "q": {
+            "description": "Spoken words to search for (exact-first, spelling fallback)",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rating": {
+            "description": "Filter by rating (null = unrated)",
+            "maximum": 5,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size": {
+            "default": 20,
+            "description": "Videos per page",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "state": {
+            "description": "Filter by state/province name (null = no state)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tagIds": {
+            "description": "Filter by tag IDs (all must match; null = untagged)",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "takenAfter": {
+            "description": "Filter by taken date (after)",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "takenBefore": {
+            "description": "Filter by taken date (before)",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/AssetVisibility",
+            "description": "Filter by visibility"
+          },
+          "withStacked": {
+            "description": "Include stacked assets",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
+      "TranscriptionSearchItemDto": {
+        "properties": {
+          "additionalMatches": {
+            "description": "Distinct additional matching moments",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionMatchDto"
+            },
+            "type": "array"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/AssetResponseDto"
+          },
+          "bestMatch": {
+            "$ref": "#/components/schemas/TranscriptionMatchDto"
+          },
+          "matchCount": {
+            "description": "Total distinct matching moments for this video",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "additionalMatches",
+          "asset",
+          "bestMatch",
+          "matchCount"
+        ],
+        "type": "object"
+      },
+      "TranscriptionSearchResponseDto": {
+        "properties": {
+          "configVersion": {
+            "description": "Ranking configuration identity; cursors are invalid after a change",
+            "type": "string"
+          },
+          "count": {
+            "description": "Videos on this page",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TranscriptionCoverageDto",
+            "description": "Scoped coverage counts (opt-in diagnostics)"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionSearchItemDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "configVersion",
+          "count",
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "TranscriptionSearchSpanDto": {
+        "properties": {
+          "end": {
+            "description": "UTF-16 end offset of the matched text within the snippet",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start": {
+            "description": "UTF-16 start offset of the matched text within the snippet",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "end",
+          "start"
+        ],
+        "type": "object"
+      },
+      "TranscriptionVoiceIsolationResponse": {
+        "properties": {
+          "budget": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queued": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "budget",
+          "queued"
+        ],
+        "type": "object"
       },
       "TrashResponseDto": {
         "properties": {
@@ -37226,6 +42082,368 @@
           "webm"
         ],
         "type": "string"
+      },
+      "VideoFaceDto": {
+        "properties": {
+          "assetFaceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bestFrameMs": {
+            "description": "Timestamp of the representative frame",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "firstObservedMs": {
+            "description": "Earliest sighting timestamp",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "flagged": {
+            "description": "Single sighting below the stricter quality bar",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "lastObservedMs": {
+            "description": "Latest sighting timestamp",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "personGroupId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personName": {
+            "description": "Owner's person name, if assigned or matched",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sightingCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "sightings": {
+            "items": {
+              "properties": {
+                "imageHeight": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "imageWidth": {
+                  "description": "Decoded frame dimensions the box is relative to",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "score": {
+                  "description": "Detection score",
+                  "type": "number"
+                },
+                "timeMs": {
+                  "description": "Decoded presentation timestamp of the sighting",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "x1": {
+                  "description": "Pixel box in the decoded frame (≤1440px long edge)",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "x2": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "y1": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "y2": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "imageHeight",
+                "imageWidth",
+                "score",
+                "timeMs",
+                "x1",
+                "x2",
+                "y1",
+                "y2"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetFaceId",
+          "bestFrameMs",
+          "firstObservedMs",
+          "flagged",
+          "id",
+          "lastObservedMs",
+          "personGroupId",
+          "personName",
+          "sightingCount",
+          "sightings"
+        ],
+        "type": "object"
+      },
+      "VideoFaceRunDto": {
+        "properties": {
+          "configHash": {
+            "type": "string"
+          },
+          "durationMs": {
+            "description": "Video timeline duration",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstSampledMs": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "framesAnalyzed": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "identities": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "lastSampledMs": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "saturated",
+              "budget_exhausted",
+              "deadline",
+              "decode_failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "configHash",
+          "durationMs",
+          "finishedAt",
+          "firstSampledMs",
+          "framesAnalyzed",
+          "identities",
+          "lastSampledMs",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "VideoFacesResponseDto": {
+        "properties": {
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/VideoFaceDto"
+            },
+            "type": "array"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoFaceRunDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest scan run, null when never scanned"
+          }
+        },
+        "required": [
+          "faces",
+          "run"
+        ],
+        "type": "object"
+      },
+      "VideoStreamResponseDto": {
+        "description": "Video stream metadata",
+        "properties": {
+          "bitrate": {
+            "default": null,
+            "description": "Video bitrate in bits per second",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "codecName": {
+            "default": null,
+            "description": "Video codec name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dvLevel": {
+            "default": null,
+            "description": "Dolby Vision level",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dvProfile": {
+            "default": null,
+            "description": "Dolby Vision profile",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "formatLongName": {
+            "default": null,
+            "description": "Container format long name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "formatName": {
+            "default": null,
+            "description": "Container format name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameCount": {
+            "default": null,
+            "description": "Frame count",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "level": {
+            "default": null,
+            "description": "Codec level number",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pixelFormat": {
+            "default": null,
+            "description": "Pixel format",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile": {
+            "default": null,
+            "description": "Codec profile number",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "VideoTranscriptResponseDto": {
+        "description": "Sanitized speech transcript for a video asset",
+        "properties": {
+          "language": {
+            "default": null,
+            "description": "Detected language code (ISO 639-1), if known",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segments": {
+            "description": "Ordered speech transcript segments",
+            "items": {
+              "$ref": "#/components/schemas/VideoTranscriptSegmentResponseDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "segments"
+        ],
+        "type": "object"
+      },
+      "VideoTranscriptSegmentResponseDto": {
+        "description": "Single speech transcript segment",
+        "properties": {
+          "endMs": {
+            "description": "Segment end offset in milliseconds",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "startMs": {
+            "description": "Segment start offset in milliseconds",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "description": "Transcribed speech text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endMs",
+          "startMs",
+          "text"
+        ],
+        "type": "object"
       },
       "WorkflowCreateDto": {
         "properties": {

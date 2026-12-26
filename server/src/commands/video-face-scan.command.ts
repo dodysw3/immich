@@ -96,12 +96,10 @@ export class VideoFaceScanCommand extends CommandRunner {
     return path;
   }
 
-  /* eslint-disable unicorn/prefer-native-coercion-functions -- the CLI framework needs a named parse method */
   @Option({ flags: '-b, --budget [frames]', description: 'frame budget override' })
   parseBudget(value: string): number {
     return Number(value);
   }
-  /* eslint-enable unicorn/prefer-native-coercion-functions */
 
   @Option({ flags: '-o, --out [dir]', description: 'output directory (default cwd)' })
   parseOut(dir: string): string {

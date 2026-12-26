@@ -304,14 +304,6 @@ where
 
 -- VideoStreamRepository.getAvMetadata
 select
-  "asset_audio"."codecName",
-  "asset_audio"."profile",
-  "asset_audio"."bitrate"
-from
-  "asset_audio"
-where
-  "asset_audio"."assetId" = $1
-select
   "asset_video"."codecName",
   "asset_video"."formatName",
   "asset_video"."formatLongName",
@@ -326,3 +318,11 @@ from
   "asset_video"
 where
   "asset_video"."assetId" = $1
+select
+  "asset_audio"."codecName",
+  "asset_audio"."profile",
+  "asset_audio"."bitrate"
+from
+  "asset_audio"
+where
+  "asset_audio"."assetId" = $1

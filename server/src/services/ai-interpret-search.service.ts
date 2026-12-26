@@ -289,7 +289,7 @@ export class AiInterpretSearchService {
       total: fused.length,
       count: items.length,
       items,
-      nextPage: hasNextPage ? (page + 1).toString() : null,
+      nextPage: hasNextPage ? String(page + 1) : null,
     };
   }
 

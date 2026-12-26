@@ -525,6 +525,7 @@ describe(PersonService.name, () => {
       ctx.getMock(MachineLearningRepository).detectFaces.mockResolvedValue({
         imageWidth: 100,
         imageHeight: 200,
+        gpuFallback: false,
         faces: [{ boundingBox: { x1: 10, y1: 20, x2: 30, y2: 60 }, embedding: newEmbedding(), score: 0.9 }],
       });
 
@@ -553,6 +554,7 @@ describe(PersonService.name, () => {
       ctx.getMock(MachineLearningRepository).detectFaces.mockResolvedValue({
         imageWidth: 100,
         imageHeight: 200,
+        gpuFallback: false,
         faces: [{ boundingBox: { x1: 10, y1: 20, x2: 30, y2: 60 }, embedding: newEmbedding(), score: 0.9 }],
       });
       await sut.handleDetectFaces({ id: asset.id });
